@@ -46,7 +46,13 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
   await page.getByRole('button', { name: 'Publish reviewed saved plan' }).click()
   await expect(page.getByText('Reviewed version published in your preview workspace.')).toBeVisible()
   const published = await context.request.get('/api/v1/public/sandbox/closures?format=geojson')
-  const snapshot = await published.json(); expect(snapshot.features.length).toBe(1); expect(JSON.stringify(snapshot)).not.toContain('PRIVATE')
+  const snapshot = await published.json()
+  expect(snapshot.features).toHaveLength(1)
+  expect(snapshot.features[0]).toMatchObject({
+    geometry: { type: 'LineString' },
+    properties: { sourceId: 'fayetteville-fay-streets', featureId: 'city-2772', geometryStatus: 'source-bound-city-reference' },
+  })
+  expect(JSON.stringify(snapshot)).not.toContain('PRIVATE')
   const day = (await (await context.request.get('/api/v1/public/sandbox/closures')).json()).events[0].date as string
   const next = new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10)
   const previous = new Date(Date.parse(day) - 86_400_000).toISOString().slice(0, 10)
@@ -82,6 +88,15 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
   const overview = await overviewResponse.json()
   expect(overview).toMatchObject({ date: previous, events: [], upcoming: [rangedBody.days[0]] })
   expect(JSON.stringify(overview)).not.toContain('PRIVATE')
+
+  const dtaPath = `/api/v1/public/sandbox/closures?contract=dta&date=${day}`
+  const dtaResponse = await context.request.get(dtaPath)
+  expect(dtaResponse.status()).toBe(200)
+  expect(dtaResponse.headers()['cache-control']).toBe('private, no-store')
+  const dta = await dtaResponse.json()
+  expect(dta).toMatchObject({ success: true, api_version: 'dta-preview-1', mode: 'synthetic', timezone: 'America/New_York' })
+  expect(dta.data.items.map((item: { id: string }) => item.id)).toEqual(rangedBody.days[0].events.map((event: { id: string }) => event.id))
+  expect(JSON.stringify(dta)).not.toContain('PRIVATE')
   const other = await playwright.request.newContext({ baseURL, ignoreHTTPSErrors: !process.env.MAP_PLANNER_PREVIEW_URL })
   try {
     expect((await other.get('/')).status()).toBe(200)
@@ -91,12 +106,14 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
     expect(otherBody.days).toEqual([{ date: day, events: [] }, { date: next, events: [] }])
     expect((await (await other.get(geoRangePath)).json()).features).toHaveLength(0)
     expect((await (await other.get(upcomingPath)).json()).upcoming).toEqual([])
+    expect((await (await other.get(dtaPath)).json()).data).toEqual({ date: day, items: [], upcoming: [] })
   } finally { await other.dispose() }
   await page.getByRole('button', { name: 'Withdraw publication' }).click()
   await expect(page.getByText('Publication withdrawn. The saved draft remains available.')).toBeVisible()
   expect((await (await context.request.get('/api/v1/public/sandbox/closures?format=geojson')).json()).features).toHaveLength(0)
   expect((await (await context.request.get(rangePath)).json()).days).toEqual([{ date: day, events: [] }, { date: next, events: [] }])
   expect((await (await context.request.get(upcomingPath)).json()).upcoming).toEqual([])
+  expect((await (await context.request.get(dtaPath)).json()).data.items).toEqual([])
   expect(errors).toEqual([])
   await page.screenshot({ path: `worker-test-results/${test.info().project.name}-hosted-preview.png`, fullPage: true, scale: 'css' })
 })

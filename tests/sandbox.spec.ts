@@ -115,9 +115,10 @@ for (const engine of ['maplibre', 'geoman', 'openlayers']) {
       await page.locator('.map-canvas').scrollIntoViewIfNeeded()
       let handle: { x: number; y: number }
       if (engine === 'geoman') {
+        // Capturing the element can scroll it. Measure its position after the capture.
+        const screenshot = await page.locator('.map-canvas').screenshot({ scale: 'css' })
         const box = await page.locator('.map-canvas').boundingBox()
         expect(box).not.toBeNull()
-        const screenshot = await page.locator('.map-canvas').screenshot({ scale: 'css' })
         handle = await page.evaluate(async ({ data, box }) => {
           const image = new Image(); image.src = `data:image/png;base64,${data}`; await image.decode()
           const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height

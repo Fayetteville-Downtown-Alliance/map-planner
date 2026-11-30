@@ -6,14 +6,19 @@ import { ReferenceError, day, eventInputSchema, publicEvents, geoJSON, regions, 
 import { inspectLayer, referenceSources } from '@map-planner/gis'
 import { PlannerStore, StoreError } from './planner-store'
 import { publicClosureOverview, publicClosureRange } from './public-closure-range'
+import { publicDtaClosureResponse } from './public-dta-closures'
 
 const operationIdSchema = z.string().uuid()
 const revisionSchema = z.number().int().nonnegative()
 const maxRangeDays = 31
 const closureQuerySchema = z.object({
   date: day.optional(), from: day.optional(), to: day.optional(), format: z.enum(['json', 'geojson']).optional(), include: z.literal('upcoming').optional(),
-}).strict().superRefine(({ date, from, to, format, include }, context) => {
-  if (include !== undefined) {
+  contract: z.literal('dta').optional(),
+}).strict().superRefine(({ date, from, to, format, include, contract }, context) => {
+  if (contract !== undefined && include !== undefined) {
+    context.addIssue({ code: 'custom', path: ['include'], message: 'contract=dta cannot be combined with include. Day JSON already includes upcoming dates.' })
+  }
+  if (include !== undefined && contract === undefined) {
     if (date === undefined) context.addIssue({ code: 'custom', path: ['include'], message: 'Send date with include=upcoming.' })
     if (from !== undefined || to !== undefined) context.addIssue({ code: 'custom', path: ['include'], message: 'include=upcoming cannot be combined with a range.' })
     if (format === 'geojson') context.addIssue({ code: 'custom', path: ['include'], message: 'include=upcoming is available for JSON only.' })
@@ -30,6 +35,11 @@ const closureQuerySchema = z.object({
     context.addIssue({ code: 'custom', path: ['to'], message: `Range is limited to ${maxRangeDays} days inclusive.` })
   }
 })
+const easternFormatter = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' })
+const currentEasternDate = (now = new Date()) => {
+  const parts = Object.fromEntries(easternFormatter.formatToParts(now).map(part => [part.type, part.value]))
+  return `${parts.year}-${parts.month}-${parts.day}`
+}
 const etagMatches = (header: string | undefined, etag: string) => {
   if (!header) return false
   return header.split(',').some(part => {
@@ -87,13 +97,31 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
   }
   app.get('/api/v1/regions/:region/roads', c => {
     const region = regions.find(r => r.id === c.req.param('region'))
-    return region ? c.json({ region, roads: roadsFor(region), source: 'Original synthetic geometry, not an official street dataset.' }) : c.json({ error: { code: 'not_found', message: 'Unknown region.' } }, 404)
+    if (!region) return c.json({ error: { code: 'not_found', message: 'Unknown region.' } }, 404)
+    const source = region.id === 'fayetteville'
+      ? 'City of Fayetteville ArcGIS street reference, pinned to the October 11, 2026 DTA snapshot.'
+      : 'Original synthetic reference geometry.'
+    return c.json({ region, roads: roadsFor(region), source })
   })
   app.get('/api/v1/public/:org/closures', c => {
     if (c.req.param('org') !== 'sandbox') return c.json({ error: { code: 'not_found', message: 'Unknown public workspace.' } }, 404)
-    const query = closureQuerySchema.parse(c.req.query())
+    const input = c.req.query()
+    const parsed = closureQuerySchema.safeParse(input)
+    if (!parsed.success) {
+      if (input.contract === 'dta') return c.json({ success: false, error: 'Use a date or an inclusive range of up to 31 days and choose JSON or GeoJSON.' }, 400)
+      throw parsed.error
+    }
+    const query = parsed.data
     let payload: unknown
-    if (query.include === 'upcoming' && query.date !== undefined) {
+    if (query.contract === 'dta') {
+      const from = query.from ?? query.date ?? currentEasternDate()
+      try {
+        payload = publicDtaClosureResponse(store.list('sandbox'), from, query.to ?? from, query.format ?? 'json', query.from === undefined)
+      } catch (error) {
+        console.error('[map-planner] Closure feed failed', { name: error instanceof Error ? error.name : 'Error' })
+        return c.json({ success: false, error: 'Road closure details are unavailable right now.' }, 503)
+      }
+    } else if (query.include === 'upcoming' && query.date !== undefined) {
       payload = publicClosureOverview(store.list('sandbox'), query.date)
     } else if (query.from !== undefined && query.to !== undefined) {
       payload = publicClosureRange(store.list('sandbox'), query.from, query.to, query.format === 'geojson' ? 'geojson' : 'json')
@@ -130,10 +158,12 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
         { name: 'to', in: 'query', description: 'Inclusive range end (YYYY-MM-DD). The range may span up to 31 calendar dates.', schema: { type: 'string', format: 'date' } },
         { name: 'format', in: 'query', schema: { type: 'string', enum: ['json', 'geojson'] } },
         { name: 'include', in: 'query', description: 'Use upcoming with date and JSON output to include up to six later dates with published restrictions, in ascending order.', schema: { type: 'string', enum: ['upcoming'] } },
+        { name: 'contract', in: 'query', description: 'Use dta for the synthetic Eastern-region preview envelope. Supply date or from/to. With neither, the selected date is today in New York. Day JSON includes upcoming dates automatically. Geometry uses the City street reference, synthetic fixtures or an unmapped location.', schema: { type: 'string', enum: ['dta'] } },
       ], responses: {
-        '200': { description: 'Published synthetic restrictions with Point, LineString or null geometry and local and UTC times. With include=upcoming, JSON includes the selected date and the next dates with published restrictions. Range JSON includes every requested day, including empty days. Range GeoJSON includes the bounds in metadata and one feature per restriction.' },
+        '200': { description: 'Published synthetic restrictions with Point, LineString or null geometry and local and UTC times. With contract=dta, the response carries api_version dta-preview-1, mode synthetic, timezone America/New_York, publisher and scope metadata (top level in JSON, in metadata with from/to in GeoJSON) and uses stable event:restriction ids. With include=upcoming, JSON includes the selected date and the next dates with published restrictions. Range JSON includes every requested day, including empty days. Range GeoJSON includes the bounds in metadata and one feature per restriction.' },
         '304': { description: 'Reuse the previous response when an exact, weak, list or wildcard If-None-Match validator matches.' },
-        '400': { description: 'Invalid date, format, unknown query parameter, include other than upcoming, include without date or combined with a range or GeoJSON, unpaired from/to, date combined with a range, reversed range or range over 31 days.' },
+        '400': { description: 'Invalid date, format, unknown query parameter, include other than upcoming, include without date or combined with a range or GeoJSON, contract other than dta, contract combined with include, unpaired from/to, date combined with a range, reversed range or range over 31 days.' },
+        '503': { description: 'The DTA preview snapshot is unavailable. Retain the last successful response.' },
       } } },
     },
   }))

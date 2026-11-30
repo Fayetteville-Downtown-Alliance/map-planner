@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { anchorFor, emptyPlan, regions, roadsFor, type EventRecord, type Plan, type Region, type Restriction } from '@map-planner/domain'
+import { anchorFor, emptyPlan, fayettevilleDraftTitle, fayettevilleReference, fayettevilleRegionId, regions, roadsFor, starterRoadId, type EventRecord, type Plan, type Region, type Restriction } from '@map-planner/domain'
 import { ApiError, command, read, receipt, type PendingCommand, type Session } from './api'
 import { clearDraft, loadDraft, saveDraft, setDraftScope, pendingCreationKey } from './drafts'
 import { ReferenceWorkbench } from './ReferenceWorkbench'
@@ -25,7 +25,8 @@ export function App() {
     }).catch(e => { if (!controller.signal.aborted) setError(message(e)) })
     return () => controller.abort()
   }, [])
-  const selected = events.find(e => e.id === eventId) ?? (!eventId ? events[0] : undefined)
+  const practice = events.find(e => e.regionId === fayettevilleRegionId && e.title === fayettevilleDraftTitle)
+  const selected = events.find(e => e.id === eventId) ?? (!eventId ? practice ?? events.find(e => e.regionId === fayettevilleRegionId) ?? events[0] : undefined)
   return <>
     <a className="skip-link" href="#main">Skip to workspace</a>
     <header className="app-header"><a className="wordmark" href="/">Map Planner</a><nav aria-label="Main navigation">
@@ -33,7 +34,7 @@ export function App() {
       <a href="/?view=sources" aria-current={view === 'sources' ? 'page' : undefined}>Data sources</a>
       <a href="/?view=developers" aria-current={view === 'developers' ? 'page' : undefined}>Developer API</a>
     </nav><span className="sandbox-badge">{session?.mode === 'isolated-synthetic-preview' ? 'Hosted preview' : session ? 'Local sandbox' : 'Loading workspace'}</span></header>
-    <div className="sandbox-notice">Synthetic plans and fictitious streets. Nothing here is an official closure notice.{session?.mode === 'isolated-synthetic-preview' && ' This browser has its own workspace, which expires after seven days. Preview publications are visible only in this workspace; keep copies of any work you need.'}</div>
+    <div className="sandbox-notice">Plans are synthetic practice data. Downtown Fayetteville streets are real City reference geometry; other demonstration regions use fictitious streets. Nothing here is an official closure notice.{session?.mode === 'isolated-synthetic-preview' && ' This browser has its own workspace, which expires after seven days. Preview publications are visible only in this workspace; keep copies of any work you need.'}</div>
     <main id="main" tabIndex={-1}>
       {error ? <section className="page"><h1>Workspace unavailable</h1><p role="alert">{error}</p><button onClick={() => window.location.reload()}>Try loading again</button></section>
         : !session ? <p className="page" role="status">Loading your local workspace…</p>
@@ -50,7 +51,7 @@ export function App() {
 function NewEvent() {
   const [title, setTitle] = useState('')
   const [date, setDate] = useState('2026-11-20')
-  const [regionId, setRegionId] = useState('demo-east')
+  const [regionId, setRegionId] = useState(fayettevilleRegionId)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [pending, setPending] = useState<PendingCommand | null>(() => {
@@ -93,7 +94,7 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
   const [reviewed, setReviewed] = useState(false)
   const region = regions.find(r => r.id === event.regionId)!
   const roads = useMemo(() => roadsFor(region), [region.id])
-  const [roadId, setRoadId] = useState(roads[0].id)
+  const [roadId, setRoadId] = useState(() => starterRoadId(region) ?? roads[0].id)
   const dirty = JSON.stringify(plan) !== JSON.stringify(event.plan)
   useEffect(() => {
     if (restored.error) return // Preserve incompatible stored drafts until explicitly handled.
@@ -132,7 +133,7 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
   }
   function change(id: string, patch: Partial<Restriction>) { setPlan(value => ({ ...value, entries: value.entries.map(item => item.id === id ? { ...item, ...patch } : item) })) }
   return <>
-    <div className="page-title"><div><p className="context">{region.name} · {event.date}</p><h1>{event.title}</h1><p className="muted">All restriction times use {region.timeZone}. Boundaries here are illustrative.</p></div><span className="state-label">{dirty ? 'Unsaved draft' : `Saved revision ${event.revision}`}</span></div>
+    <div className="page-title"><div><p className="context">{region.name} · {event.date}</p><h1>{event.title}</h1><p className="muted">All restriction times use {region.timeZone}. {region.id === fayettevilleRegionId ? 'Reference streets are real; this plan is synthetic practice data.' : 'Boundaries here are illustrative.'}</p></div><span className="state-label">{dirty ? 'Unsaved draft' : `Saved revision ${event.revision}`}</span></div>
     {storageError && <p role="alert" className="error">{storageError}</p>}
     {error && <p role="alert" className="error">{error}</p>}
     {notice && <p role="status" className="notice">{notice}</p>}
@@ -177,6 +178,7 @@ function Sources({ sources }: { sources: Session['referenceSources'] }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   return <section className="page"><p className="context">Engineering reference catalog</p><h1>Connect to source data</h1><p className="intro">Inspect the City’s public layer schema before selecting data for a project. Metadata inspection is read-only; it does not import records or establish reuse rights.</p>
+    <h2>Downtown Fayetteville street reference</h2><p>The planner uses the DTA snapshot retrieved on {fayettevilleReference.retrievedOn} with 175 downtown street blocks and 127 intersections. <a href={fayettevilleReference.url} target="_blank" rel="noreferrer">View the City ArcGIS street layer</a>.</p>
     {!sources.length && <p className="notice">External source inspection is disabled in this synthetic hosted preview.</p>}<ul className="source-list">{sources.map(source => <li key={source.id}><div><h2>{source.name}</h2><a href={source.url} target="_blank" rel="noreferrer">View upstream ArcGIS layer</a><p className="hint">Provider: City of Fayetteville · Reuse rights unreviewed</p></div><button disabled={!!busy} onClick={async () => { setBusy(source.id); setError(''); setData(null); try { setData(await read(`/api/v1/reference-sources/${source.id}/metadata`)) } catch (e) { setError(message(e)) } finally { setBusy('') } }}>{busy === source.id ? 'Reading schema…' : 'Inspect metadata'}</button></li>)}</ul>
     {error && <p role="alert" className="error">{error}</p>}
     {data && <section className="metadata"><h2>Inspected metadata</h2><dl><dt>Layer</dt><dd>{String(data.name)}</dd><dt>Geometry</dt><dd>{String(data.geometryType)}</dd><dt>Native CRS identifier</dt><dd>{String(data.sourceCrs ?? 'Not advertised')}</dd><dt>Object ID field</dt><dd>{String(data.objectIdField ?? 'Not advertised')}</dd><dt>Pagination advertised</dt><dd>{data.supportsPagination ? 'Yes' : 'No'}</dd><dt>Retrieved</dt><dd>{String(data.retrievedAt)}</dd></dl><p className="notice">Native coordinates may use State Plane units. Do not read them as longitude/latitude. Inspection does not accept this layer into a plan.</p><details><summary>Inspect the sanitized schema JSON</summary><pre>{JSON.stringify(data, null, 2)}</pre></details></section>}
@@ -185,7 +187,7 @@ function Sources({ sources }: { sources: Session['referenceSources'] }) {
 function Developer({ hostedPreview = false }: { hostedPreview?: boolean }) {
   return <section className="page"><p className="context">Engineering integrations</p><h1>Build on reviewed plans</h1><p className="intro">This sandbox exposes published synthetic restrictions as JSON and GeoJSON, including stable feature IDs, local/UTC times and publication versions.</p>
     <h2>{hostedPreview ? 'Try the reader in this browser' : 'Try the public reader'}</h2><pre>{hostedPreview ? "await (await fetch('/api/v1/public/sandbox/closures?format=geojson')).json()" : 'curl "http://127.0.0.1:8788/api/v1/public/sandbox/closures?format=geojson"'}</pre>{hostedPreview && <p>This preview reader uses your browser’s workspace cookie. It does not publish plans across visitors or provide production machine access.</p>}<p>Save and explicitly publish a demonstration plan first. An empty response means there are no published restrictions for that query; it does not mean every street is open.</p><div className="actions"><a href="/api/v1/public/sandbox/closures?format=geojson" target="_blank" rel="noreferrer">Open GeoJSON</a><a href="/api/v1/openapi.json" target="_blank" rel="noreferrer">Open API discovery document</a></div>
-    <h2>Implemented in this sandbox</h2><ul><li>Revision-guarded saves and idempotent operation receipts.</li><li>Published snapshots that remain unchanged during draft edits.</li><li>Explicit public fields; private planning and access notes stay out.</li><li>Two synthetic regions; ArcGIS metadata inspection is available in loopback development.</li></ul>
+    <h2>Implemented in this sandbox</h2><ul><li>Revision-guarded saves and idempotent operation receipts.</li><li>Published snapshots that remain unchanged during draft edits.</li><li>Explicit public fields; private planning and access notes stay out.</li><li>Downtown Fayetteville and two synthetic regions are available for practice.</li></ul>
     <h2>Next integration work</h2><p>Production identity and scoped machine access, full ArcGIS imports, bbox/cursor catalogs, business/parcel/entrance joins, GIS-client acceptance and signed change subscriptions remain in the implementation backlog.</p>
   </section>
 }

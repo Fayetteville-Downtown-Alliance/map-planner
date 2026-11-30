@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Plan, Region } from '@map-planner/domain'
+import { fayettevilleReference, fayettevilleRegionId, type Plan, type Region } from '@map-planner/domain'
 import type { Handles, MapAdapter, MapOptions } from './maps/contract'
 export type Engine = 'maplibre' | 'geoman' | 'openlayers'
 // Keep import/creation branches separate: Vite's conditional-import preload
@@ -17,6 +17,7 @@ async function startMap(engine: Engine, options: MapOptions, active: () => boole
 
 export function PlanMap({ region, plan, engine = 'maplibre', handles = null, selectionId = '', onHandles = () => {} }: { region: Region; plan: Plan; engine?: Engine; handles?: Handles; selectionId?: string; onHandles?: (points: NonNullable<Handles>) => void }) {
   const container = useRef<HTMLDivElement>(null), adapter = useRef<MapAdapter | null>(null)
+  const real = region.id === fayettevilleRegionId
   const callback = useRef(onHandles); callback.current = onHandles
   const snapshot = useRef({ plan, handles, selectionId }); snapshot.current = { plan, handles, selectionId }
   const [failure, setFailure] = useState(''), [ready, setReady] = useState(false)
@@ -40,8 +41,8 @@ export function PlanMap({ region, plan, engine = 'maplibre', handles = null, sel
   }, [region.id, engine])
   useEffect(() => { adapter.current?.update(snapshot.current) }, [plan, handles, selectionId])
   return <figure className="map-figure" data-map-engine={engine} data-map-state={failure ? 'failed' : ready ? 'ready' : 'loading'}>
-    <div ref={container} className="map-canvas" role="region" aria-label="Illustrative map of synthetic reference roads and draft restrictions" tabIndex={0} />
+    <div ref={container} className="map-canvas" role="region" aria-label={real ? 'Map of downtown Fayetteville reference streets and synthetic draft restrictions' : 'Illustrative map of synthetic reference roads and draft restrictions'} tabIndex={0} />
     {failure && <p role="status" className="map-fallback">{failure}</p>}
-    <figcaption><span className="map-key" aria-hidden="true" /> Draft restrictions · Gray lines are fictitious reference streets. No City or OSM geometry is loaded.</figcaption>
+    <figcaption><span className="map-key" aria-hidden="true" /> {real ? <>Synthetic draft restrictions · Gray lines are real downtown Fayetteville reference streets from the <a href={fayettevilleReference.url} target="_blank" rel="noreferrer">City of Fayetteville ArcGIS Fay_streets layer</a>, a pinned snapshot dated {fayettevilleReference.retrievedOn}.</> : 'Draft restrictions · Gray lines are fictitious reference streets. No City or OSM geometry is loaded.'}</figcaption>
   </figure>
 }

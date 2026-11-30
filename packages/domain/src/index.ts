@@ -2,6 +2,7 @@ import { anchorFor, clippedGeometry } from './linear-reference'
 export * from './linear-reference'
 import { Temporal } from '@js-temporal/polyfill'
 import { z } from 'zod'
+import fayettevilleStreets from './fayetteville-streets.json'
 
 export const localMinute = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
 export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
@@ -45,13 +46,30 @@ export const emptyPlan = (): Plan => ({ version: 1, entries: [], notes: '', noRo
 export const eventInputSchema = z.object({ title: z.string().trim().min(2).max(160), date: day, regionId: identifier }).strict()
 export type EventInput = z.infer<typeof eventInputSchema>
 export type Region = { id: string; name: string; timeZone: string; center: [number, number]; referenceVersion: string }
+export const fayettevilleRegionId = 'fayetteville'
+export const fayettevilleSourceId = 'fayetteville-fay-streets'
+export const fayettevilleStarterRoadId = 'city-2772'
+export const fayettevilleDraftTitle = 'Downtown Fayetteville practice plan'
+export const fayettevilleReference = { url: fayettevilleStreets.source, retrievedOn: fayettevilleStreets.retrieved_on }
 export const regions: Region[] = [
   { id: 'demo-east', name: 'Eastern demonstration region', timeZone: 'America/New_York', center: [-78.88, 35.052], referenceVersion: 'synthetic-v1' },
   { id: 'demo-west', name: 'Pacific demonstration region', timeZone: 'America/Los_Angeles', center: [-122.33, 47.605], referenceVersion: 'synthetic-v1' },
+  { id: fayettevilleRegionId, name: 'Downtown Fayetteville, NC', timeZone: 'America/New_York', center: [-78.8783, 35.0526], referenceVersion: 'dta-2026-10-11' },
 ]
-export type Road = { id: string; label: string; geometry: NonNullable<Geometry> }
-/** Original, deliberately fictitious reference geometry; no City or OSM data. */
+export type Road = { id: string; label: string; geometry: NonNullable<Geometry>; streetName?: string }
+const line = (coordinates: number[][]) => ({ type: 'LineString' as const, coordinates: coordinates as [number, number][] })
+/** Real City street blocks (lines) and intersections (points), exact source coordinates. */
+const fayettevilleRoads: Road[] = [
+  ...fayettevilleStreets.blocks.map(b => ({ id: b.id, label: `${b.street} · ${b.from} to ${b.to}`, streetName: b.street, geometry: line(b.coordinates) })),
+  ...fayettevilleStreets.intersections.map(i => ({ id: i.id, label: `Intersection · ${i.street}`,
+    geometry: { type: 'Point' as const, coordinates: i.coordinates[0] as [number, number] } })),
+]
+export const isCityRegion = (regionId: string) => regionId === fayettevilleRegionId
+/** The starter road for a region, or undefined to let the caller pick the first road. */
+export const starterRoadId = (region: Region) => isCityRegion(region.id) ? fayettevilleStarterRoadId : undefined
+/** Synthetic fixtures are original and fictitious; Fayetteville uses the pinned City snapshot. */
 export function roadsFor(region: Region): Road[] {
+  if (isCityRegion(region.id)) return fayettevilleRoads
   const [x, y] = region.center
   return [
     { id: `${region.id}-example`, label: 'Example Street · West Avenue to East Avenue', geometry: { type: 'LineString', coordinates: [[x - .004, y], [x, y], [x + .004, y]] } },
@@ -136,7 +154,8 @@ export function geoJSON(events: PublicEvent[]) {
   return { type: 'FeatureCollection' as const, features: events.flatMap(event => event.entries.map(({ geometry, ...entry }) => ({
     type: 'Feature' as const, id: `${event.id}:${entry.id}`, geometry,
     properties: { ...entry, reference: undefined,
-      restrictionId: entry.id, geometryStatus: entry.reference ? 'source-bound-synthetic' : entry.referenceId ? 'legacy-whole-synthetic' : geometry ? 'unverified' : 'unmapped',
+      restrictionId: entry.id, geometryStatus: entry.reference ? (isCityRegion(event.regionId) ? 'source-bound-city-reference' : 'source-bound-synthetic')
+        : entry.referenceId ? (isCityRegion(event.regionId) ? 'legacy-whole-city-reference' : 'legacy-whole-synthetic') : geometry ? 'unverified' : 'unmapped',
       sourceId: entry.reference?.sourceId ?? null, datasetVersion: entry.reference?.datasetVersion ?? null,
       featureId: entry.reference?.featureId ?? null, measurementCRS: entry.reference?.measurementCRS ?? null,
       startFraction: entry.reference?.startFraction ?? null, endFraction: entry.reference?.endFraction ?? null,
