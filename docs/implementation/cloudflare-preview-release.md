@@ -1,5 +1,11 @@
 # Cloudflare preview release
 
+## November 30, 2026 date-range release
+
+The synthetic preview served main revision `5a1a546c9b985dacc8755fe533c8d7c173c61f2c` under Worker version `2e9bba7a-dbc6-43b9-adc9-8716023c3900`. The existing signing key and Durable Object binding preserved a pre-release synthetic event and its operation receipt. The four hosted Chromium and phone WebKit cases passed, including range reads, conditional HEAD, withdrawal, and workspace isolation. Hosted ETag checks compare the validator value because Cloudflare can weaken a strong validator on a compressed response. [Main CI](https://github.com/Fayetteville-Downtown-Alliance/map-planner/actions/runs/46532230770) · [Cloudflare ETag behavior](https://developers.cloudflare.com/cache/reference/etag-headers/)
+
+## Initial preview
+
 Live URL: [Map Planner preview](https://map-planner-preview.wemea-5ahhf.workers.dev/)
 
 First deployed and verified November 9, 2026. Work branch: `planning/standalone-migration`. This is a synthetic demonstration with one browser workspace per signed cookie; workspaces expire after seven days. Publications remain inside that workspace. Production sign-in, shared organizational publishing, real City/business imports and outbound delivery are not enabled.
