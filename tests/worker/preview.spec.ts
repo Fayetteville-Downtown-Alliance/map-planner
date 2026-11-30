@@ -49,8 +49,10 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
   const snapshot = await published.json(); expect(snapshot.features.length).toBe(1); expect(JSON.stringify(snapshot)).not.toContain('PRIVATE')
   const day = (await (await context.request.get('/api/v1/public/sandbox/closures')).json()).events[0].date as string
   const next = new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10)
+  const previous = new Date(Date.parse(day) - 86_400_000).toISOString().slice(0, 10)
   const rangePath = `/api/v1/public/sandbox/closures?from=${day}&to=${next}`
   const geoRangePath = `${rangePath}&format=geojson`
+  const upcomingPath = `/api/v1/public/sandbox/closures?date=${previous}&include=upcoming`
   const ranged = await context.request.get(rangePath)
   expect(ranged.status()).toBe(200)
   expect(ranged.headers()['cache-control']).toBe('private, no-store')
@@ -64,7 +66,8 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
   expect(etag).toBeTruthy()
   const unchanged = await context.request.head(rangePath, { headers: { 'If-None-Match': etag } })
   expect(unchanged.status()).toBe(304)
-  expect(unchanged.headers()['etag']).toBe(etag)
+  // The edge can weaken the compressed GET validator while preserving its value.
+  expect(unchanged.headers()['etag']?.replace(/^W\//, '')).toBe(etag.replace(/^W\//, ''))
   expect(unchanged.headers()['cache-control']).toBe('private, no-store')
 
   const rangedGeo = await context.request.get(geoRangePath)
@@ -72,6 +75,13 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
   const rangedGeoBody = await rangedGeo.json()
   expect(rangedGeoBody.metadata).toEqual({ from: day, to: next })
   expect(rangedGeoBody.features.map((f: { id: string }) => f.id)).toEqual(snapshot.features.map((f: { id: string }) => f.id))
+
+  const overviewResponse = await context.request.get(upcomingPath)
+  expect(overviewResponse.status()).toBe(200)
+  expect(overviewResponse.headers()['cache-control']).toBe('private, no-store')
+  const overview = await overviewResponse.json()
+  expect(overview).toMatchObject({ date: previous, events: [], upcoming: [rangedBody.days[0]] })
+  expect(JSON.stringify(overview)).not.toContain('PRIVATE')
   const other = await playwright.request.newContext({ baseURL, ignoreHTTPSErrors: !process.env.MAP_PLANNER_PREVIEW_URL })
   try {
     expect((await other.get('/')).status()).toBe(200)
@@ -80,11 +90,13 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
     const otherBody = await otherRange.json()
     expect(otherBody.days).toEqual([{ date: day, events: [] }, { date: next, events: [] }])
     expect((await (await other.get(geoRangePath)).json()).features).toHaveLength(0)
+    expect((await (await other.get(upcomingPath)).json()).upcoming).toEqual([])
   } finally { await other.dispose() }
   await page.getByRole('button', { name: 'Withdraw publication' }).click()
   await expect(page.getByText('Publication withdrawn. The saved draft remains available.')).toBeVisible()
   expect((await (await context.request.get('/api/v1/public/sandbox/closures?format=geojson')).json()).features).toHaveLength(0)
   expect((await (await context.request.get(rangePath)).json()).days).toEqual([{ date: day, events: [] }, { date: next, events: [] }])
+  expect((await (await context.request.get(upcomingPath)).json()).upcoming).toEqual([])
   expect(errors).toEqual([])
   await page.screenshot({ path: `worker-test-results/${test.info().project.name}-hosted-preview.png`, fullPage: true, scale: 'css' })
 })

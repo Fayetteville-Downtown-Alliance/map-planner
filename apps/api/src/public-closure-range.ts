@@ -13,6 +13,41 @@ function overlappingEvents(events: PublicEvent[], from: string, to: string): Pub
   })
 }
 
+const UPCOMING_LIMIT = 6
+
+// Next calendar date as YYYY-MM-DD, or null once past year 9999.
+function nextDate(value: string): string | null {
+  const cursor = new Date(value)
+  cursor.setUTCDate(cursor.getUTCDate() + 1)
+  if (cursor.getUTCFullYear() > 9999) return null
+  return cursor.toISOString().slice(0, 10)
+}
+
+export function publicClosureOverview(events: EventRecord[], date: string) {
+  const projected = publicEvents(events)
+  const selected = overlappingEvents(projected, date, date)
+  const dates = new Set<string>()
+  const first = nextDate(date)
+  if (first) {
+    for (const event of projected) {
+      for (const entry of event.entries) {
+        const startDate = (entry.parkingStartsAt || entry.startsAt).slice(0, 10)
+        // Only the first six dates from any entry can contribute to the global first six.
+        let candidate: string | null = startDate > first ? startDate : first
+        for (let count = 0; candidate && count < UPCOMING_LIMIT && `${candidate}T00:00` < entry.endsAt; count++) {
+          dates.add(candidate)
+          candidate = nextDate(candidate)
+        }
+      }
+    }
+  }
+  const upcoming = [...dates]
+    .sort()
+    .slice(0, UPCOMING_LIMIT)
+    .map(day => ({ date: day, events: overlappingEvents(projected, day, day) }))
+  return { mode: 'synthetic' as const, date, events: selected, upcoming }
+}
+
 export function publicClosureRange(events: EventRecord[], from: string, to: string, format: 'json' | 'geojson') {
   const projected = publicEvents(events)
   if (format === 'geojson') {

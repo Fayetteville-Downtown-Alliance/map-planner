@@ -5,14 +5,19 @@ import { z } from 'zod'
 import { ReferenceError, day, eventInputSchema, publicEvents, geoJSON, regions, roadsFor } from '@map-planner/domain'
 import { inspectLayer, referenceSources } from '@map-planner/gis'
 import { PlannerStore, StoreError } from './planner-store'
-import { publicClosureRange } from './public-closure-range'
+import { publicClosureOverview, publicClosureRange } from './public-closure-range'
 
 const operationIdSchema = z.string().uuid()
 const revisionSchema = z.number().int().nonnegative()
 const maxRangeDays = 31
 const closureQuerySchema = z.object({
-  date: day.optional(), from: day.optional(), to: day.optional(), format: z.enum(['json', 'geojson']).optional(),
-}).strict().superRefine(({ date, from, to }, context) => {
+  date: day.optional(), from: day.optional(), to: day.optional(), format: z.enum(['json', 'geojson']).optional(), include: z.literal('upcoming').optional(),
+}).strict().superRefine(({ date, from, to, format, include }, context) => {
+  if (include !== undefined) {
+    if (date === undefined) context.addIssue({ code: 'custom', path: ['include'], message: 'Send date with include=upcoming.' })
+    if (from !== undefined || to !== undefined) context.addIssue({ code: 'custom', path: ['include'], message: 'include=upcoming cannot be combined with a range.' })
+    if (format === 'geojson') context.addIssue({ code: 'custom', path: ['include'], message: 'include=upcoming is available for JSON only.' })
+  }
   if (from === undefined && to === undefined) return
   if (from === undefined || to === undefined) {
     context.addIssue({ code: 'custom', path: [from === undefined ? 'from' : 'to'], message: 'Send both from and to.' })
@@ -88,7 +93,9 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
     if (c.req.param('org') !== 'sandbox') return c.json({ error: { code: 'not_found', message: 'Unknown public workspace.' } }, 404)
     const query = closureQuerySchema.parse(c.req.query())
     let payload: unknown
-    if (query.from !== undefined && query.to !== undefined) {
+    if (query.include === 'upcoming' && query.date !== undefined) {
+      payload = publicClosureOverview(store.list('sandbox'), query.date)
+    } else if (query.from !== undefined && query.to !== undefined) {
       payload = publicClosureRange(store.list('sandbox'), query.from, query.to, query.format === 'geojson' ? 'geojson' : 'json')
     } else {
       const events = publicEvents(store.list('sandbox'), query.date)
@@ -122,10 +129,11 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
         { name: 'from', in: 'query', description: 'Inclusive range start (YYYY-MM-DD). Use from and to together in place of date.', schema: { type: 'string', format: 'date' } },
         { name: 'to', in: 'query', description: 'Inclusive range end (YYYY-MM-DD). The range may span up to 31 calendar dates.', schema: { type: 'string', format: 'date' } },
         { name: 'format', in: 'query', schema: { type: 'string', enum: ['json', 'geojson'] } },
+        { name: 'include', in: 'query', description: 'Use upcoming with date and JSON output to include up to six later dates with published restrictions, in ascending order.', schema: { type: 'string', enum: ['upcoming'] } },
       ], responses: {
-        '200': { description: 'Published synthetic restrictions with Point, LineString or null geometry and local and UTC times. Range JSON includes every requested day, including empty days. Range GeoJSON includes the bounds in metadata and one feature per restriction.' },
+        '200': { description: 'Published synthetic restrictions with Point, LineString or null geometry and local and UTC times. With include=upcoming, JSON includes the selected date and the next dates with published restrictions. Range JSON includes every requested day, including empty days. Range GeoJSON includes the bounds in metadata and one feature per restriction.' },
         '304': { description: 'Reuse the previous response when an exact, weak, list or wildcard If-None-Match validator matches.' },
-        '400': { description: 'Invalid date, format, unknown query parameter, unpaired from/to, date combined with a range, reversed range or range over 31 days.' },
+        '400': { description: 'Invalid date, format, unknown query parameter, include other than upcoming, include without date or combined with a range or GeoJSON, unpaired from/to, date combined with a range, reversed range or range over 31 days.' },
       } } },
     },
   }))
