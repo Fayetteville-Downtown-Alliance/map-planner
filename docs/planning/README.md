@@ -2,6 +2,8 @@
 
 Reviewed November 9, 2026. Owner: Fayetteville Downtown Alliance; individual implementation owners remain unassigned.
 
+See [project direction](project-direction.md) for the current branch and preview status, and the proposed order for pilot work.
+
 1. [Current feature review and evidence limits](01-current-state-review.md)
 2. [Source inventory and extraction boundaries](02-source-inventory.md)
 3. [Product requirements and acceptance criteria](03-requirements.md)
