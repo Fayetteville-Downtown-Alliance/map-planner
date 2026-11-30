@@ -124,21 +124,27 @@ test('published closures show an upcoming date, open it on a ready map and drop 
   }
 })
 
-test('a 503 shows the unavailable state and Retry recovers at 320px without horizontal overflow', async ({ page }) => {
+test('a 503 and malformed feed show the unavailable state, then Retry recovers at 320px', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 780 })
   let calls = 0
-  await page.route(/\/api\/v1\/public\/sandbox\/closures/, route => ++calls === 1
-    ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'unavailable' }) })
-    : route.continue())
+  await page.route(/\/api\/v1\/public\/sandbox\/closures/, route => {
+    calls++
+    if (calls === 1) return route.fulfill({ status: 503, json: { error: 'unavailable' } })
+    if (calls === 2) return route.fulfill({ json: { mode: 'synthetic', date: '2099-12-30', events: [{ id: 'invalid', entries: [null] }], upcoming: [] } })
+    return route.continue()
+  })
 
   await page.goto('/?view=closures&date=2099-12-30')
   await expect(page.getByRole('heading', { name: 'Published closures', exact: true })).toBeVisible()
   await expect(page.getByText(unavailable)).toBeVisible()
   await expect(page.getByText(emptyMessage)).toHaveCount(0)
   await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(page.getByText(unavailable)).toBeVisible()
+  await expect(page.getByText(emptyMessage)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Retry' }).click()
   await expect(page.getByText(unavailable)).toHaveCount(0)
   await expect(page.getByText(emptyMessage)).toBeVisible()
-  expect(calls).toBeGreaterThanOrEqual(2)
+  expect(calls).toBe(3)
 
   await expect(page.getByLabel('Closure date')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Show closures' })).toBeVisible()

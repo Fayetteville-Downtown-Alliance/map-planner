@@ -1,13 +1,29 @@
 import { useEffect, useMemo, useState } from 'react'
-import { day, regions, type PublicEvent, type PublicRestriction } from '@map-planner/domain'
+import { day, eventInputSchema, regions, restrictionSchema, type PublicEvent, type PublicRestriction } from '@map-planner/domain'
+import { z } from 'zod'
 import { read } from './api'
 import { PlanMap } from './PlanMap'
 
 const endpoint = '/api/v1/public/sandbox/closures'
 const impactNames = { full: 'Closed to traffic', lane: 'Lane restriction', parking: 'Parking only' }
 const statusNames = { planned: 'Planned · unconfirmed', confirmed: 'Confirmed in this preview', cancelled: 'Cancelled' }
-type ClosureDay = { date: string; events: PublicEvent[] }
-type ClosureOverview = ClosureDay & { mode: 'synthetic'; upcoming: ClosureDay[] }
+const publicRestriction = z.object({
+  ...restrictionSchema.omit({ accessNotes: true }).shape,
+  startsAtUtc: z.iso.datetime(),
+  endsAtUtc: z.iso.datetime(),
+  parkingStartsAtUtc: z.iso.datetime().nullable(),
+})
+const publicEvent = z.object({
+  ...eventInputSchema.shape,
+  id: z.string(),
+  timeZone: z.string(),
+  publicationVersion: z.number().int().nonnegative(),
+  publishedAt: z.iso.datetime(),
+  entries: z.array(publicRestriction),
+})
+const closureDay = z.object({ date: day, events: z.array(publicEvent) })
+const overview = closureDay.extend({ mode: z.literal('synthetic'), upcoming: z.array(closureDay) })
+type ClosureOverview = z.infer<typeof overview>
 
 function newYorkToday() {
   const format = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -29,14 +45,6 @@ function readDate(today: string) {
   const parsed = day.safeParse(raw)
   return parsed.success ? { date: parsed.data, invalid: false } : { date: today, invalid: true }
 }
-function matchesOverview(value: unknown, date: string): value is ClosureOverview {
-  const overview = value as ClosureOverview | null
-  const hasEvents = (group: ClosureDay) => group && day.safeParse(group.date).success &&
-    Array.isArray(group.events) && group.events.every(event => event && typeof event.id === 'string' && Array.isArray(event.entries))
-  return !!overview && overview.mode === 'synthetic' && overview.date === date && hasEvents(overview) &&
-    Array.isArray(overview.upcoming) && overview.upcoming.every(group => hasEvents(group) && group.date > date)
-}
-
 export function PublishedClosures() {
   const today = useMemo(newYorkToday, [])
   const { date, invalid } = useMemo(() => readDate(today), [today])
@@ -53,8 +61,9 @@ export function PublishedClosures() {
     setFailed(false)
     void read<unknown>(`${endpoint}?date=${encodeURIComponent(date)}&include=upcoming`, controller.signal)
       .then(result => {
-        if (!matchesOverview(result, date)) throw new Error('Unexpected closure feed')
-        if (!controller.signal.aborted) setData(result)
+        const parsed = overview.parse(result)
+        if (parsed.date !== date || parsed.upcoming.some(group => group.date <= date)) throw new Error('Unexpected closure date')
+        if (!controller.signal.aborted) setData(parsed)
       })
       .catch(() => { if (!controller.signal.aborted) setFailed(true) })
       .finally(() => window.clearTimeout(timeout))

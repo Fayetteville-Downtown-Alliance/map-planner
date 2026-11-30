@@ -4,7 +4,8 @@ test('isolates browser workspaces, denies forged sessions and preserves transact
   const first = await playwright.request.newContext({ baseURL, ignoreHTTPSErrors: !process.env.MAP_PLANNER_PREVIEW_URL }), second = await playwright.request.newContext({ baseURL, ignoreHTTPSErrors: !process.env.MAP_PLANNER_PREVIEW_URL })
   try {
     expect((await first.get('/')).status()).toBe(200)
-    expect((await second.get('/')).status()).toBe(200)
+    expect((await second.get('/?view=closures&date=2026-11-20')).status()).toBe(200)
+    expect((await second.get('/api/v1/public/sandbox/closures?date=2026-11-20&include=upcoming')).status()).toBe(200)
     const a = await (await first.get('/api/v1/session')).json(), b = await (await second.get('/api/v1/session')).json()
     expect(a.mode).toBe('isolated-synthetic-preview'); expect(a.draftScope).not.toBe(b.draftScope)
     const operationId = crypto.randomUUID(), headers = { 'X-Map-Planner-Sandbox': '1', 'Idempotency-Key': operationId }
