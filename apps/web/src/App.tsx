@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { anchorFor, emptyPlan, fayettevilleReference, fayettevilleRegionId, regions, roadsFor, starterRoadId, type EventRecord, type Plan, type Region, type Restriction } from '@map-planner/domain'
+import { anchorFor, emptyPlan, fayettevilleDraftTitle, fayettevilleReference, fayettevilleRegionId, regions, roadsFor, starterRoadId, type EventRecord, type Plan, type Region, type Restriction } from '@map-planner/domain'
 import { ApiError, command, read, receipt, type PendingCommand, type Session } from './api'
 import { clearDraft, loadDraft, saveDraft, setDraftScope, pendingCreationKey } from './drafts'
 import { ReferenceWorkbench } from './ReferenceWorkbench'
@@ -25,8 +25,8 @@ export function App() {
     }).catch(e => { if (!controller.signal.aborted) setError(message(e)) })
     return () => controller.abort()
   }, [])
-  const practice = events.find(e => e.regionId === fayettevilleRegionId)
-  const selected = events.find(e => e.id === eventId) ?? (!eventId ? practice ?? events[0] : undefined)
+  const practice = events.find(e => e.regionId === fayettevilleRegionId && e.title === fayettevilleDraftTitle)
+  const selected = events.find(e => e.id === eventId) ?? (!eventId ? practice ?? events.find(e => e.regionId === fayettevilleRegionId) ?? events[0] : undefined)
   return <>
     <a className="skip-link" href="#main">Skip to workspace</a>
     <header className="app-header"><a className="wordmark" href="/">Map Planner</a><nav aria-label="Main navigation">
