@@ -46,6 +46,8 @@ DTA's D1/Workers/R2 stack is a possible first implementation, using entirely new
 - Public snapshots are allowlisted data, not a redacted `SELECT *`. Authenticated APIs and original media use private/no-store caching. Public CORS excludes credentials. Cache keys include organization, region/reference version, query, publication version and representation.
 - Persist IANA zone plus local wall clock and resolve UTC instants centrally. Reject or explicitly disambiguate nonexistent/ambiguous DST times. DTA's Eastern-only helpers need adaptation before another timezone.
 
+HTTP API and MCP share typed, versioned operations and application authorization. The MCP edge uses the stateless Cloudflare Worker handler and an authenticated integration boundary for hosted access. See the [transport, schema, and client acceptance decision](../implementation/adr-004-api-and-mcp.md).
+
 ## Maps, sources and OSM
 
 Separate basemap rendering from operational road topology. Retain source reference IDs as opaque namespaced identities; never assume a City ID is an OSM way ID. Regional import validates connected roads, crossing/grade-separation handling, duplicates, geometry orientation and source coverage. Dataset upgrades require an explicit migration/crosswalk report; unmatched references remain reviewable text rather than snapping elsewhere.
