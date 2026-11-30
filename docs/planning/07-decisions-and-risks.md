@@ -8,7 +8,7 @@
 - D04: Preserve existing schema/geometry semantics until a versioned migration is tested; keep uncertain/unmapped facts reviewable.
 - D05: Separate publication, private source review, AI import and outbound notifications. Disable real delivery by default.
 - D06: Proposed immutable published versions require explicit review/publish after draft edits. This is a deliberate behavior change from current DTA source.
-- D07: No DTA deployment, data cutover or remote push as part of this planning baseline. Local commits and a planning tag are the deliverables.
+- D07: The original baseline made local commits/tag only. Superseded for Git publication by the November 9 follow-up request: push the baseline/tag, create GitHub work issues and a working branch. DTA deployment and data cutover remain outside this work.
 
 ## Open decisions before their dependent phases
 
@@ -45,3 +45,20 @@ These are recorded decision points, not claims of user approval or questions blo
 ## Unverified runtime facts
 
 Current deployed revision, provider inbox validity/delivery, production import success, actual public dataset coverage, geographic permissions, performance/cost envelope and physical-device usability all require fresh evidence. Existing dated DTA release receipts do not close these items for Map Planner.
+
+## Engineering/GIS decision extension — November 9, 2026
+
+- D08: Add R29–R34 for read-only ArcGIS adapters, business-location/parcel/entrance crosswalks, developer contracts, scoped machine access, optional change subscriptions and actual GIS-client acceptance.
+- D09: Use source-qualified dataset/layer/version identities; City MapServer, hosted FeatureServer and OSM identifiers are not interchangeable. Resolve the authoritative/current parking layer before importing it.
+- Q10: Identify the intended viewer app ID and any more complete/current business dataset. The supplied URL is a viewer base path; the discovered Wi-Fi survey is partial and downtown land-use collection is historical.
+- Q11: Verify per-source rights, feature currency, address/parcel key semantics and coordinate transformations before production import or engineering accuracy claims.
+
+Research and bounded query receipts are in [engineering/GIS integrations](10-engineering-gis-integrations.md). No active City business registry or verified business-entrance network was established.
+
+## Implementation and GIS-stack follow-up — November 9, 2026
+
+- D10: Proceed with original code and fictitious reference data in a loopback-only Node/SQLite sandbox; production authentication, hosting and external data rights remain unresolved. See [ADR 001](../implementation/adr-001-local-sandbox.md). Q02 does not block writing new code; it still gates copying upstream DTA/application/data material.
+- D11: Treat QGIS as desktop engineering interoperability/analysis, OSM/City GIS as reference sources and the browser editor as its own component. Keep current MapLibre while issue #26 compares compatible drawing tools with OpenLayers. Optional QGIS Server/QWC2 is a distinct service decision.
+- D12: Prioritize PostGIS over D1 in the production spatial-backend evaluation because parcel/business/entrance joins and engineering data are now explicit requirements. No production backend, budget or infrastructure is approved/provisioned by that evaluation order.
+
+- D13: Select OpenLayers for the bounded local source-limit editor after actual desktop Modify gesture/cancel and equivalent numeric/save/publish flows; keep MapLibre/Geoman comparison paths. Source references and geometry remain domain/API authority. QGIS 3.34.4 and PostGIS 3.4.2 synthetic CI proofs passed; production/client/load acceptance remains separate. See [ADR 002](../implementation/adr-002-source-bound-gis.md).

@@ -1,6 +1,6 @@
 # Product requirements
 
-All unchecked items are implementation work. “Existing” means DTA source behavior to preserve, not implemented here. P0 gates the standalone pilot; P1 gates broader rollout; P2 is later expansion. Roles below are proposed tenant capabilities, not DTA global roles.
+This is the full acceptance scope; see [current implementation coverage](../implementation/status.md) for completed foundations and remaining work. All unchecked items are implementation work. “Existing” means DTA source behavior to preserve, not implemented here. P0 gates the standalone pilot; P1 gates broader rollout; P2 is later expansion. Roles below are proposed tenant capabilities, not DTA global roles.
 
 ## Users and journeys
 
@@ -43,6 +43,19 @@ All unchecked items are implementation work. “Existing” means DTA source beh
 | R26 | P0 | Adapt | Audit: durable actor/tenant/action/revision evidence for save/review/publish/withdraw/access changes; source bytes, private text and credentials absent from diagnostics. |
 | R27 | P1 | Existing | Privacy-conscious aggregate analytics with closed vocabulary, retention and error visibility; no person-level tracking required. |
 | R28 | P0 | New | Operations: own environments, schema migrations, backup/restore drill, rate/size/concurrency limits, job retries/dead letters, served-build verification and rollback. |
+
+## Engineering integration extension — November 9, 2026
+
+The following adds requirements without renumbering R01–R28. Source research, workflow and exact interfaces are in [engineering/GIS integrations](10-engineering-gis-integrations.md). All are proposed and unimplemented.
+
+| ID | Priority | Requirement and acceptance |
+|---|---|---|
+| R29 | P0 | Read-only ArcGIS connector: resolve items/layers, record schema/CRS/provenance/rights, use field allowlists and bounded complete pagination, detect JSON errors/schema drift, retain last accepted snapshot and reject SSRF redirects. Verify both MapServer and FeatureServer fixtures. |
+| R30 | P1 | Reviewable business-location/address/parcel/entrance crosswalk: many-to-many/time-versioned links, suite and relocation ambiguity, verified source-qualified identifiers, candidate impacts distinct from reviewed access. Owner records never stand in for business contacts. |
+| R31 | P0 | Engineering API/catalog: versioned layers and OpenAPI/JSON Schema, bounded bbox/time queries, cursor/snapshot consistency, explicit CRS/freshness/attribution, synthetic examples and documented errors/rate/version policy. |
+| R32 | P0 | Scoped machine integration identities: revocable tenant/project permissions, separate published-read/project-read/draft-write, idempotency/revision/receipt for draft writes, no implicit publish/notify or raw-source grant. |
+| R33 | P1 | Replayable published-change/withdrawal feed and optional signed webhooks: cursor retention/resync, versioned payloads, retry/deduplication and subscription isolation; polling works independently. |
+| R34 | P1 | Demonstrated GIS-client interoperability and explicit CRS/transformation metadata: load published output in QGIS and ArcGIS Pro; test stable IDs/status/time/null geometry/attribution and document any export precision loss. Evaluate additional formats/protocols only with tested contracts. |
 
 ## Existing limits to preserve until deliberately revised
 
