@@ -46,6 +46,18 @@ npm run preview:sandbox
 - JSON/GeoJSON snapshot API, ETags, and a limited API discovery document.
 - Read-only bounded metadata inspection of three allowlisted ArcGIS layers.
 
+### Closure snapshot API
+
+In a running local sandbox, request an inclusive range of up to 31 calendar dates. Add `format=geojson` for a map layer.
+
+```sh
+curl 'http://127.0.0.1:8788/api/v1/public/sandbox/closures?from=2026-11-19&to=2026-11-21&format=geojson'
+```
+
+The default range JSON returns `days`, including empty days. Each day includes the published restrictions overlapping that date in the event's timezone, including earlier parking restrictions. Range GeoJSON returns each matching restriction once, with the bounds in `metadata`. Single-day `date` and unfiltered requests keep their existing response shapes. For a given query, send the returned ETag in `If-None-Match` and reuse the previous response on 304.
+
+Range reads use the same synthetic workspace as the editor. They are an initial step toward the DTA public API contract. DTA's public response envelope, upcoming dates, map images, parking inventory, and cross-origin distribution are tracked separately.
+
 Full City/OSM imports, network topology, genuine tenant authentication, scoped machine access, uploads, advanced exports, business/parcel joins, change subscriptions and production operations remain on the [GitHub roadmap](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/1).
 
 GIS implementation research: [QGIS, OSM and current web GIS options](docs/research/2026-11-09-qgis-web-gis-options.md).
