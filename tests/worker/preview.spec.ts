@@ -4,7 +4,8 @@ test('isolates browser workspaces, denies forged sessions and preserves transact
   const first = await playwright.request.newContext({ baseURL, ignoreHTTPSErrors: !process.env.MAP_PLANNER_PREVIEW_URL }), second = await playwright.request.newContext({ baseURL, ignoreHTTPSErrors: !process.env.MAP_PLANNER_PREVIEW_URL })
   try {
     expect((await first.get('/')).status()).toBe(200)
-    expect((await second.get('/')).status()).toBe(200)
+    expect((await second.get('/?view=closures&date=2026-11-20')).status()).toBe(200)
+    expect((await second.get('/api/v1/public/sandbox/closures?date=2026-11-20&include=upcoming')).status()).toBe(200)
     const a = await (await first.get('/api/v1/session')).json(), b = await (await second.get('/api/v1/session')).json()
     expect(a.mode).toBe('isolated-synthetic-preview'); expect(a.draftScope).not.toBe(b.draftScope)
     const operationId = crypto.randomUUID(), headers = { 'X-Map-Planner-Sandbox': '1', 'Idempotency-Key': operationId }
@@ -54,6 +55,19 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
   })
   expect(JSON.stringify(snapshot)).not.toContain('PRIVATE')
   const day = (await (await context.request.get('/api/v1/public/sandbox/closures')).json()).events[0].date as string
+  const dayPage = await context.newPage()
+  try {
+    const draftReads: string[] = []
+    dayPage.on('request', request => {
+      if (new URL(request.url()).pathname.startsWith('/api/v1/organizations/')) draftReads.push(request.url())
+    })
+    await dayPage.goto(`/?view=closures&date=${day}`)
+    await expect(dayPage.getByRole('heading', { name: 'Published closures', exact: true })).toBeVisible()
+    await expect(dayPage.getByText('Hay St · Market Sq to Anderson St / Donaldson St', { exact: true })).toBeVisible()
+    await expect(dayPage.locator('.map-figure')).toHaveAttribute('data-map-state', 'ready')
+    await expect(dayPage.getByText('PRIVATE PREVIEW SENTINEL', { exact: true })).toHaveCount(0)
+    expect(draftReads).toEqual([])
+  } finally { await dayPage.close() }
   const next = new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10)
   const previous = new Date(Date.parse(day) - 86_400_000).toISOString().slice(0, 10)
   const rangePath = `/api/v1/public/sandbox/closures?from=${day}&to=${next}`

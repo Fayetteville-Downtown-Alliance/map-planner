@@ -10,3 +10,5 @@ body{overflow-wrap:anywhere}input,select,textarea,.form-grid>label{min-width:0}l
 .state-label{white-space:normal;max-width:100%}
 
 .limit-editor{margin-bottom:1.5rem}.map-canvas .ol-viewport{touch-action:pan-y}.map-canvas:focus-visible{outline-offset:3px}
+
+.closure-date-form{max-width:32rem}

@@ -3,6 +3,7 @@ import { anchorFor, emptyPlan, fayettevilleDraftTitle, fayettevilleReference, fa
 import { ApiError, command, read, receipt, type PendingCommand, type Session } from './api'
 import { clearDraft, loadDraft, saveDraft, setDraftScope, pendingCreationKey } from './drafts'
 import { ReferenceWorkbench } from './ReferenceWorkbench'
+import { PublishedClosures } from './PublishedClosures'
 
 const root = '/api/v1/organizations/sandbox'
 const impactNames = { full: 'Closed to traffic', lane: 'Lane restriction', parking: 'Parking only' }
@@ -20,23 +21,29 @@ export function App() {
   useEffect(() => {
     const controller = new AbortController()
     void read<Session>('/api/v1/session', controller.signal).then(async s => {
+      if (view === 'closures') {
+        setSession(s)
+        return
+      }
       const result = await read<{ events: EventRecord[] }>(`${root}/events`, controller.signal)
       setDraftScope(s.draftScope ?? 'local-sandbox'); setSession(s); setEvents(result.events)
     }).catch(e => { if (!controller.signal.aborted) setError(message(e)) })
     return () => controller.abort()
-  }, [])
+  }, [view])
   const practice = events.find(e => e.regionId === fayettevilleRegionId && e.title === fayettevilleDraftTitle)
   const selected = events.find(e => e.id === eventId) ?? (!eventId ? practice ?? events.find(e => e.regionId === fayettevilleRegionId) ?? events[0] : undefined)
   return <>
     <a className="skip-link" href="#main">Skip to workspace</a>
     <header className="app-header"><a className="wordmark" href="/">Map Planner</a><nav aria-label="Main navigation">
       <a href="/" aria-current={view === 'planner' ? 'page' : undefined}>Planner</a>
+      <a href="/?view=closures" aria-current={view === 'closures' ? 'page' : undefined}>Published closures</a>
       <a href="/?view=sources" aria-current={view === 'sources' ? 'page' : undefined}>Data sources</a>
       <a href="/?view=developers" aria-current={view === 'developers' ? 'page' : undefined}>Developer API</a>
-    </nav><span className="sandbox-badge">{session?.mode === 'isolated-synthetic-preview' ? 'Hosted preview' : session ? 'Local sandbox' : 'Loading workspace'}</span></header>
+    </nav><span className="sandbox-badge">{session?.mode === 'isolated-synthetic-preview' ? 'Hosted preview' : session ? 'Local sandbox' : view === 'closures' ? 'Preview' : 'Loading workspace'}</span></header>
     <div className="sandbox-notice">Plans are synthetic practice data. Downtown Fayetteville streets are real City reference geometry; other demonstration regions use fictitious streets. Nothing here is an official closure notice.{session?.mode === 'isolated-synthetic-preview' && ' This browser has its own workspace, which expires after seven days. Preview publications are visible only in this workspace; keep copies of any work you need.'}</div>
     <main id="main" tabIndex={-1}>
-      {error ? <section className="page"><h1>Workspace unavailable</h1><p role="alert">{error}</p><button onClick={() => window.location.reload()}>Try loading again</button></section>
+      {view === 'closures' ? <PublishedClosures />
+        : error ? <section className="page"><h1>Workspace unavailable</h1><p role="alert">{error}</p><button onClick={() => window.location.reload()}>Try loading again</button></section>
         : !session ? <p className="page" role="status">Loading your local workspace…</p>
         : view === 'sources' ? <Sources sources={session.referenceSources} />
         : view === 'developers' ? <Developer hostedPreview={session.mode === 'isolated-synthetic-preview'} />

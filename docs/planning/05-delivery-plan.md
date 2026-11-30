@@ -42,6 +42,8 @@ Use small coherent commits: evidence → domain → API → UI → publication �
 R29–R34 extend this plan: M3 defines scoped machine identities; M4 adds ArcGIS read-only discovery/import and source-qualified reference IDs; M5 adds engineering API/catalog/bbox/snapshot contracts; M7 adds business-location crosswalks, published-change subscriptions and GIS-client acceptance. See [the engineering/GIS plan](10-engineering-gis-integrations.md) and [linked work issues](09-github-backlog.md). No connector writes back to City GIS, and publicly visible edit capabilities do not authorize writes.
 
 
+HTTP API and MCP share the early integration track. Start with a local read-only MCP adapter and protocol-client tests against the same dated/range fixtures as HTTP. Add scoped identity and hosted Streamable HTTP before the M8 shadow pilot. The paired acceptance checks cover bounded queries, publication and withdrawal, private-field omission, and error versus empty results. [API and machine access #23](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/23) · [MCP #40](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/40) · [MCP transports](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
+
 ## Next GIS implementation slice (accepted November 9, 2026)
 
 Execute issue #26 in reviewable steps, retaining the local sandbox and existing save/publication contract:

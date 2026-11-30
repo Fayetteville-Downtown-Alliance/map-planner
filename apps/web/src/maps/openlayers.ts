@@ -47,10 +47,16 @@ export function createMap(options: MapOptions): MapAdapter {
   })
   map.once('rendercomplete', options.onReady)
   let previous = ''
+  let fitted = false
   return {
     update(snapshot) {
       canonicalHandles = snapshot.handles
       draft.clear(); draft.addFeatures(format.readFeatures(restrictions(snapshot.plan)))
+      const extent = options.fitRestrictions && !fitted && !draft.isEmpty() ? draft.getExtent() : null
+      if (extent) {
+        fitted = true
+        map.getView().fit(extent, { padding: [28, 28, 28, 28], maxZoom: 16 })
+      }
       const next = JSON.stringify([snapshot.selectionId, snapshot.handles])
       if (next !== previous) {
         previous = next; handles.clear()
