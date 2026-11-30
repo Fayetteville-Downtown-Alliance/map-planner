@@ -1,17 +1,17 @@
 import proj4 from 'proj4'
-import type { Geometry, Region, Road } from './index'
+import { fayettevilleRegionId, fayettevilleSourceId, type Geometry, type Region, type Road } from './index'
 
 // EPSG:2264 NAD83 / North Carolina (US survey feet). No datum grids: illustrative,
 // not a survey-grade NAD83/WGS84 transformation. CI cross-checks against PROJ/QGIS.
 proj4.defs('EPSG:2264', '+proj=lcc +lat_0=33.75 +lon_0=-79 +lat_1=36.1666666666667 +lat_2=34.3333333333333 +x_0=609601.22 +y_0=0 +datum=NAD83 +units=us-ft +no_defs')
 proj4.defs('EPSG:32610', '+proj=utm +zone=10 +datum=WGS84 +units=m +no_defs')
-export const measurementCRS = (region: Region) => region.id === 'demo-east' ? 'EPSG:2264' : 'EPSG:32610'
+export const measurementCRS = (region: Region) => region.id === 'demo-east' || region.id === fayettevilleRegionId ? 'EPSG:2264' : 'EPSG:32610'
 export const projectPosition = (point: number[], crs: string): [number, number] => proj4('EPSG:4326', crs, point) as [number, number]
 export const unprojectPosition = (point: number[], crs: string): [number, number] => proj4(crs, 'EPSG:4326', point) as [number, number]
 export const metresPerUnit = (crs: string) => crs === 'EPSG:2264' ? 1200 / 3937 : 1
 export type ReferenceAnchor = { sourceId: string; datasetVersion: string; featureId: string; measurementCRS: 'EPSG:2264' | 'EPSG:32610'; startFraction: number; endFraction: number }
 export function anchorFor(region: Region, road: Road, startFraction = 0, endFraction = 1): ReferenceAnchor {
-  return { sourceId: `synthetic-${region.id}`, datasetVersion: region.referenceVersion, featureId: road.id, measurementCRS: measurementCRS(region), startFraction, endFraction }
+  return { sourceId: region.id === fayettevilleRegionId ? fayettevilleSourceId : `synthetic-${region.id}`, datasetVersion: region.referenceVersion, featureId: road.id, measurementCRS: measurementCRS(region), startFraction, endFraction }
 }
 function measured(road: Road, crs: string) {
   if (road.geometry.type !== 'LineString') throw new Error('Reference limits need a line.')

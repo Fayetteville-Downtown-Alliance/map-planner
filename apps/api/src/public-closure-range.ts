@@ -1,6 +1,6 @@
 import { geoJSON, publicEvents, type EventRecord, type PublicEvent } from '@map-planner/domain'
 
-function overlappingEvents(events: PublicEvent[], from: string, to: string): PublicEvent[] {
+export function overlappingEvents(events: PublicEvent[], from: string, to: string): PublicEvent[] {
   const start = `${from}T00:00`
   // Published wall clocks are fixed-width and already validated in each event's zone.
   // Compare the start date to the inclusive last day and exclude ends at midnight on the first day.
@@ -53,11 +53,16 @@ export function publicClosureRange(events: EventRecord[], from: string, to: stri
   if (format === 'geojson') {
     return { ...geoJSON(overlappingEvents(projected, from, to)), metadata: { from, to } }
   }
+  return { mode: 'synthetic' as const, from, to, days: closureDayGroups(projected, from, to) }
+}
+
+// One group per calendar date from `from` through `to`, inclusive.
+export function closureDayGroups(projected: PublicEvent[], from: string, to: string) {
   const lastDay = Date.parse(to)
   const days: { date: string; events: PublicEvent[] }[] = []
   for (const cursor = new Date(from); cursor.getTime() <= lastDay; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
     const date = cursor.toISOString().slice(0, 10)
     days.push({ date, events: overlappingEvents(projected, date, date) })
   }
-  return { mode: 'synthetic' as const, from, to, days }
+  return days
 }

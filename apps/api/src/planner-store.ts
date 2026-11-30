@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { emptyPlan, regions, validatePlan, type EventInput, type EventRecord, type Plan } from '@map-planner/domain'
+import { emptyPlan, fayettevilleDraftTitle, fayettevilleRegionId, regions, validatePlan, type EventInput, type EventRecord, type Plan } from '@map-planner/domain'
 
 export class StoreError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message) }
@@ -110,6 +110,14 @@ export class PlannerStore {
     return event
   }
   seed() {
-    if (!this.list('sandbox').length) this.create('sandbox', 'seed-event-v1', { title: 'Demonstration street festival', date: '2026-11-20', regionId: 'demo-east' })
+    const org = 'sandbox'
+    const existing = this.db.prepare('SELECT 1 FROM events WHERE organization_id=? AND region_id=? LIMIT 1').get(org, fayettevilleRegionId)
+    if (existing) return
+    try {
+      this.create(org, 'seed-fayetteville-v1', { title: fayettevilleDraftTitle, date: '2026-11-20', regionId: fayettevilleRegionId })
+    } catch (error) {
+      // Existing workspaces at capacity can still open their saved events.
+      if (!(error instanceof StoreError) || error.status !== 429) throw error
+    }
   }
 }

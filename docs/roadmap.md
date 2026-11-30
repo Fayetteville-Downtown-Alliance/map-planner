@@ -2,7 +2,7 @@
 
 Map Planner will become the upstream system for planning, reviewing, and publishing road closures that DTA and other websites display. First match the road-closure workflows DTA relies on, then make the same workflow usable across North Carolina. Expand to other U.S. states as road references, jurisdiction rules, publisher participation, and operating capacity are verified.
 
-The working alpha already demonstrates synthetic road-limit editing, draft recovery, reviewed publication and withdrawal, and workspace-scoped JSON/GeoJSON. DTA continues to operate its live closure workflow through parity review and the shadow pilot. [Current project direction](planning/project-direction.md) · [GitHub roadmap](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/1)
+The working alpha demonstrates road-limit editing on the same downtown Fayetteville reference used by DTA, draft recovery, reviewed publication and withdrawal, and workspace-scoped JSON/GeoJSON. The opt-in DTA-style reader supports day, range, upcoming and GeoJSON queries for synthetic Eastern publications. DTA continues to operate its live closure workflow through parity review and the shadow pilot. [Current project direction](planning/project-direction.md) · [GitHub roadmap](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/1)
 
 ## Milestones
 

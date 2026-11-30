@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest'
-import { anchorFor, clippedGeometry, fractionAt, metresPerUnit, projectPosition, unprojectPosition, emptyPlan, regions, roadsFor, validatePlan, type Restriction } from './index'
+import { anchorFor, clippedGeometry, fractionAt, metresPerUnit, projectPosition, unprojectPosition, emptyPlan, fayettevilleRegionId, regions, roadsFor, validatePlan, type Restriction } from './index'
 const region = regions[0]
 const road = roadsFor(region).find(r => r.id.endsWith('-curve'))!
 const base: Restriction = { id: 'fixture', label: 'Partial synthetic curve', referenceId: road.id, geometry: road.geometry, impact: 'full', status: 'planned', direction: 'both', startsAt: '2026-11-20T10:00', endsAt: '2026-11-20T17:00', parkingStartsAt: '', accessNotes: '', sourceUrl: '', detour: '' }
-it('retains interior curve vertices and source direction at two mid-block limits in both regions', () => {
-  for (const region of regions) for (const suffix of ['-curve', '-reverse']) {
+it('retains interior curve vertices and source direction at two mid-block limits in both synthetic regions', () => {
+  for (const region of regions.filter(region => region.referenceVersion === 'synthetic-v1')) for (const suffix of ['-curve', '-reverse']) {
     const road = roadsFor(region).find(r => r.id.endsWith(suffix))!
     const reference = anchorFor(region, road, .15, .85)
     const clipped = clippedGeometry(road, reference)
@@ -41,4 +41,17 @@ it('keeps points exact and written limits null; rejects partial fractions on a p
   expect(clippedGeometry(point, anchorFor(region, point))).toEqual(point.geometry)
   expect(() => clippedGeometry(point, anchorFor(region, point, .2, .8))).toThrow(/Point/)
   expect(validatePlan({ ...emptyPlan(), entries: [{ ...base, referenceId: '', geometry: null }] }, region.timeZone, region).entries[0].geometry).toBeNull()
+})
+
+it('keeps the pinned Fayetteville intersection point and clips a City street in State Plane', () => {
+  const region = regions.find(region => region.id === fayettevilleRegionId)!
+  const roads = roadsFor(region)
+  const point = roads.find(road => road.id === 'intersection-0')!
+  expect(clippedGeometry(point, anchorFor(region, point))).toEqual({ type: 'Point', coordinates: [-78.8843637, 35.0598083] })
+  const street = roads.find(road => road.id === 'city-2772')!
+  const reference = anchorFor(region, street, .25, .75)
+  expect(reference).toMatchObject({ sourceId: 'fayetteville-fay-streets', datasetVersion: 'dta-2026-10-11', measurementCRS: 'EPSG:2264' })
+  const geometry = clippedGeometry(street, reference)
+  expect(geometry).not.toEqual(street.geometry)
+  expect(validatePlan({ ...emptyPlan(), entries: [{ ...base, referenceId: street.id, reference, geometry }] }, region.timeZone, region).entries[0].geometry).toEqual(geometry)
 })

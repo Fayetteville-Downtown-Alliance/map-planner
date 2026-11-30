@@ -8,18 +8,27 @@ import VectorSource from 'ol/source/Vector.js'
 import Feature from 'ol/Feature.js'
 import Point from 'ol/geom/Point.js'
 import { fromLonLat, toLonLat } from 'ol/proj.js'
-import { Circle, Fill, Stroke, Style } from 'ol/style.js'
+import { Circle, Fill, Stroke, Style, Text } from 'ol/style.js'
 import { roadsFor } from '@map-planner/domain'
 import { restrictions, type MapAdapter, type MapOptions } from './contract'
 import 'ol/ol.css'
 
 export function createMap(options: MapOptions): MapAdapter {
   const format = new GeoJSON({ featureProjection: 'EPSG:3857' })
-  const reference = new VectorSource({ features: format.readFeatures({ type: 'FeatureCollection', features: roadsFor(options.region).map(r => ({ type: 'Feature', id: r.id, geometry: r.geometry, properties: {} })) }) })
+  const roads = roadsFor(options.region)
+  const reference = new VectorSource({ features: format.readFeatures({ type: 'FeatureCollection', features: roads.map(r => ({ type: 'Feature', id: r.id, geometry: r.geometry, properties: r.streetName ? { streetName: r.streetName } : {} })) }) })
+  const roadStyle = new Style({ stroke: new Stroke({ color: '#9aaeb5', width: 6 }) })
+  const labelStyles: Record<string, Style> = {}
+  // Labels exist only for real reference streets; synthetic fixtures keep the plain gray style.
+  const referenceStyle = (feature: { get(key: string): unknown }) => {
+    const name = feature.get('streetName')
+    if (typeof name !== 'string' || !name) return roadStyle
+    return labelStyles[name] ??= new Style({ stroke: roadStyle.getStroke()!, text: new Text({ text: name, placement: 'line', overflow: false, font: '12px sans-serif', fill: new Fill({ color: '#153c41' }), stroke: new Stroke({ color: '#fff', width: 3 }) }) })
+  }
   const draft = new VectorSource(), handles = new VectorSource<Feature<Point>>()
   const red = new Style({ stroke: new Stroke({ color: '#b83f27', width: 8, lineDash: [12, 6] }), image: new Circle({ radius: 10, fill: new Fill({ color: '#b83f27' }), stroke: new Stroke({ color: '#fff', width: 3 }) }) })
   const map = new Map({ target: options.container, layers: [
-    new VectorLayer({ source: reference, style: new Style({ stroke: new Stroke({ color: '#9aaeb5', width: 6 }) }) }),
+    new VectorLayer({ source: reference, style: referenceStyle, declutter: roads.some(r => !!r.streetName) }),
     new VectorLayer({ source: draft, style: red }),
     new VectorLayer({ source: handles, style: new Style({ image: new Circle({ radius: 12, fill: new Fill({ color: '#153c41' }), stroke: new Stroke({ color: '#fff', width: 3 }) }) }) }),
   ], view: new View({ center: fromLonLat(options.region.center), zoom: 16 }), controls: [] })
