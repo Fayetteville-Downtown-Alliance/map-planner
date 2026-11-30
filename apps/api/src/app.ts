@@ -119,10 +119,14 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
       '/api/v1/public/{org}/closures': { get: { parameters: [
         { name: 'org', in: 'path', required: true, schema: { type: 'string', const: 'sandbox' } },
         { name: 'date', in: 'query', schema: { type: 'string', format: 'date' } },
-        { name: 'from', in: 'query', description: 'Inclusive range start (YYYY-MM-DD). Requires to; cannot be combined with date.', schema: { type: 'string', format: 'date' } },
-        { name: 'to', in: 'query', description: 'Inclusive range end (YYYY-MM-DD), at most 31 days inclusive from from.', schema: { type: 'string', format: 'date' } },
+        { name: 'from', in: 'query', description: 'Inclusive range start (YYYY-MM-DD). Use from and to together in place of date.', schema: { type: 'string', format: 'date' } },
+        { name: 'to', in: 'query', description: 'Inclusive range end (YYYY-MM-DD). The range may span up to 31 calendar dates.', schema: { type: 'string', format: 'date' } },
         { name: 'format', in: 'query', schema: { type: 'string', enum: ['json', 'geojson'] } },
-      ], responses: { '200': { description: 'Published synthetic restrictions only; Point/LineString/null geometry; local and UTC times. With from and to: JSON {mode, from, to, days:[{date, events}]} including empty days, or GeoJSON with top-level metadata {from, to} and one feature per restriction. Synthetic shape; not full DTA parity.' }, '304': { description: 'If-None-Match matched (exact, weak, comma-separated or *) on GET or HEAD; no body.' }, '400': { description: 'Invalid date, format, unknown query parameter, unpaired from/to, date combined with a range, reversed range or range over 31 days.' } } } },
+      ], responses: {
+        '200': { description: 'Published synthetic restrictions with Point, LineString or null geometry and local and UTC times. Range JSON includes every requested day, including empty days. Range GeoJSON includes the bounds in metadata and one feature per restriction.' },
+        '304': { description: 'Reuse the previous response when an exact, weak, list or wildcard If-None-Match validator matches.' },
+        '400': { description: 'Invalid date, format, unknown query parameter, unpaired from/to, date combined with a range, reversed range or range over 31 days.' },
+      } } },
     },
   }))
   app.all('/api/*', c => c.json({ error: { code: 'not_found', message: 'This API route is not available.' } }, 404))
