@@ -1,12 +1,12 @@
 # Map Planner project direction
 
-Map Planner is a standalone street-closure and event planning app for multiple organizations and regions. The proposed first pilot is Fayetteville Downtown Alliance. The product should let staff plan restrictions against reviewed road references, save and recover drafts, approve an immutable publication, and share a public map and API that can be withdrawn. DTA remains the editing authority for real events through the shadow pilot. [Product requirements](03-requirements.md) · [Delivery plan](05-delivery-plan.md)
+Map Planner is a standalone street-closure and event planning app for multiple organizations and regions. Fayetteville Downtown Alliance is the first proposed pilot. Map Planner is intended to become the upstream publisher for the DTA closure map and other websites, with statewide North Carolina as the first geographic target and U.S. expansion after that. DTA remains the editing authority for real events through the shadow pilot. [Roadmap](../roadmap.md) · [Product requirements](03-requirements.md) · [Delivery plan](05-delivery-plan.md)
 
 ## Where we left off
 
 | Evidence checked November 30, 2026 | Status |
 | --- | --- |
-| GitHub `main` | `84b505b` is the requirements and extraction baseline. It predates the app. [Source review](01-current-state-review.md) |
+| GitHub `main` | Holds the requirements and extraction baseline (`84b505b`) and the project documentation. The runnable app is on `planning/standalone-migration`. [Source review](01-current-state-review.md) |
 | Runnable app | `v0.1.0-alpha.3` at `a4d6b237e2003e2b1ed7d0af03789c11da8bb21b` on `planning/standalone-migration`. [Implementation status](https://github.com/Fayetteville-Downtown-Alliance/map-planner/blob/v0.1.0-alpha.3/docs/implementation/status.md) |
 | Cloudflare preview | Health returned `isolated-synthetic-preview` at the alpha.3 revision. Demo workspaces are browser-isolated and expire after seven days. [Hosted preview](https://map-planner-preview.wemea-5ahhf.workers.dev/) · [Health](https://map-planner-preview.wemea-5ahhf.workers.dev/api/health) |
 | Alpha verification | Exact-source CI passed 29 source tests, 21 browser cases, four Workers cases, and QGIS and PostGIS fixture checks. The release records Chromium desktop and phone WebKit emulation on the hosted preview. [CI](https://github.com/Fayetteville-Downtown-Alliance/map-planner/actions/runs/42739582673) · [Release receipt](https://github.com/Fayetteville-Downtown-Alliance/map-planner/blob/v0.1.0-alpha.3/docs/implementation/cloudflare-preview-release.md) |
