@@ -20,7 +20,7 @@ Open **http://127.0.0.1:5178**. The local API runs at **http://127.0.0.1:8788**;
 1. Open **Downtown Fayetteville practice plan**, or create an event in Fayetteville or either synthetic region.
 2. To see a restriction on the map, select **Hay St** near Market Square, choose **Add restriction**, review the hours, and save the draft.
 3. Expand **Review and publish a saved plan**, check the review box, then publish.
-4. Open the published workspace GeoJSON. Later draft changes preserve the published snapshot; withdrawal removes it from subsequent public reads.
+4. Open **Published closures** and choose the restriction date to see the reviewed map and written list, upcoming dates, and dated GeoJSON. Later draft changes preserve the published snapshot; withdrawal removes it from subsequent reads.
 5. **Data sources** provides the Fayetteville street reference provenance. Optional live ArcGIS schema inspection is available in local development.
 
 The server binds loopback, requires explicit sandbox mode and refuses production mode. There is no production sign-in or authorization provider; do not expose it through a tunnel/public proxy or store real private data. No notifications, AI calls or source uploads are implemented.
@@ -65,6 +65,8 @@ curl 'http://127.0.0.1:8788/api/v1/public/sandbox/closures?contract=dta&date=202
 ```
 
 All reads use the editor's synthetic workspace. The DTA-style preview reports `api_version: "dta-preview-1"` and distinguishes mapped City references, synthetic geometry, and unmapped locations. It returns empty parking impact arrays because the preview has no parking inventory. DTA-generated images, publisher URLs, parking, and cross-origin sharing are tracked in [issue #11](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/11).
+
+The hosted API requires the browser workspace session. The early integration roadmap adds a read-only local MCP adapter against the same published data, followed by scoped hosted API and MCP access before the shadow pilot. [MCP #40](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/40) · [Integration roadmap](docs/roadmap.md#api-and-mcp-from-the-start)
 
 ### Fayetteville street reference
 
