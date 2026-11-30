@@ -5,9 +5,33 @@ import { z } from 'zod'
 import { ReferenceError, day, eventInputSchema, publicEvents, geoJSON, regions, roadsFor } from '@map-planner/domain'
 import { inspectLayer, referenceSources } from '@map-planner/gis'
 import { PlannerStore, StoreError } from './planner-store'
+import { publicClosureRange } from './public-closure-range'
 
 const operationIdSchema = z.string().uuid()
 const revisionSchema = z.number().int().nonnegative()
+const maxRangeDays = 31
+const closureQuerySchema = z.object({
+  date: day.optional(), from: day.optional(), to: day.optional(), format: z.enum(['json', 'geojson']).optional(),
+}).strict().superRefine(({ date, from, to }, context) => {
+  if (from === undefined && to === undefined) return
+  if (from === undefined || to === undefined) {
+    context.addIssue({ code: 'custom', path: [from === undefined ? 'from' : 'to'], message: 'Send both from and to.' })
+    return
+  }
+  if (date !== undefined) context.addIssue({ code: 'custom', path: ['date'], message: 'Choose a date or a range.' })
+  const duration = Date.parse(to) - Date.parse(from)
+  if (duration < 0) context.addIssue({ code: 'custom', path: ['to'], message: 'The range end must be on or after its start.' })
+  if (duration / 86_400_000 + 1 > maxRangeDays) {
+    context.addIssue({ code: 'custom', path: ['to'], message: `Range is limited to ${maxRangeDays} days inclusive.` })
+  }
+})
+const etagMatches = (header: string | undefined, etag: string) => {
+  if (!header) return false
+  return header.split(',').some(part => {
+    const candidate = part.trim()
+    return candidate === '*' || candidate.replace(/^W\//, '') === etag
+  })
+}
 export function createApp(store: PlannerStore, options: { sandbox: boolean; fetcher?: typeof fetch; hostedPreview?: boolean; buildRevision?: string }) {
   if (!options.sandbox) throw new Error('Only the local synthetic sandbox is supported. Production authentication is not implemented.')
   const app = new Hono()
@@ -62,13 +86,18 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
   })
   app.get('/api/v1/public/:org/closures', c => {
     if (c.req.param('org') !== 'sandbox') return c.json({ error: { code: 'not_found', message: 'Unknown public workspace.' } }, 404)
-    const query = z.object({ date: day.optional(), format: z.enum(['json', 'geojson']).optional() }).strict().parse(c.req.query())
-    const events = publicEvents(store.list('sandbox'), query.date)
-    const payload = query.format === 'geojson' ? geoJSON(events) : { mode: 'synthetic', date: query.date ?? null, events }
+    const query = closureQuerySchema.parse(c.req.query())
+    let payload: unknown
+    if (query.from !== undefined && query.to !== undefined) {
+      payload = publicClosureRange(store.list('sandbox'), query.from, query.to, query.format === 'geojson' ? 'geojson' : 'json')
+    } else {
+      const events = publicEvents(store.list('sandbox'), query.date)
+      payload = query.format === 'geojson' ? geoJSON(events) : { mode: 'synthetic', date: query.date ?? null, events }
+    }
     const content = JSON.stringify(payload)
     const etag = `"${createHash('sha256').update(content).digest('hex')}"`
     c.header('ETag', etag)
-    if (c.req.header('If-None-Match') === etag) return c.body(null, 304)
+    if (etagMatches(c.req.header('If-None-Match'), etag)) return c.body(null, 304)
     return c.body(content, 200, { 'Content-Type': query.format === 'geojson' ? 'application/geo+json; charset=utf-8' : 'application/json; charset=utf-8' })
   })
   const inspections: number[] = []
@@ -90,8 +119,10 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
       '/api/v1/public/{org}/closures': { get: { parameters: [
         { name: 'org', in: 'path', required: true, schema: { type: 'string', const: 'sandbox' } },
         { name: 'date', in: 'query', schema: { type: 'string', format: 'date' } },
+        { name: 'from', in: 'query', description: 'Inclusive range start (YYYY-MM-DD). Requires to; cannot be combined with date.', schema: { type: 'string', format: 'date' } },
+        { name: 'to', in: 'query', description: 'Inclusive range end (YYYY-MM-DD), at most 31 days inclusive from from.', schema: { type: 'string', format: 'date' } },
         { name: 'format', in: 'query', schema: { type: 'string', enum: ['json', 'geojson'] } },
-      ], responses: { '200': { description: 'Published synthetic restrictions only; Point/LineString/null geometry; local and UTC times.' }, '304': { description: 'Reuse the previous representation.' }, '400': { description: 'Invalid date, format or unknown query parameter.' } } } },
+      ], responses: { '200': { description: 'Published synthetic restrictions only; Point/LineString/null geometry; local and UTC times. With from and to: JSON {mode, from, to, days:[{date, events}]} including empty days, or GeoJSON with top-level metadata {from, to} and one feature per restriction. Synthetic shape; not full DTA parity.' }, '304': { description: 'If-None-Match matched (exact, weak, comma-separated or *) on GET or HEAD; no body.' }, '400': { description: 'Invalid date, format, unknown query parameter, unpaired from/to, date combined with a range, reversed range or range over 31 days.' } } } },
     },
   }))
   app.all('/api/*', c => c.json({ error: { code: 'not_found', message: 'This API route is not available.' } }, 404))
