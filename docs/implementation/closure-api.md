@@ -97,3 +97,11 @@ JS
 - The Worker limits request bodies and MCP snapshot data to 128 KiB. Tool errors distinguish invalid selection, oversized results and unavailable reads from successful empty snapshots. Use a shorter query if the result is too large.
 
 Build with `npm run build:mcp` and run `npm run test:mcp` for loopback protocol and HTTP parity checks. The sandbox runs on the Cloudflare Vite Worker runtime and has its own typed config. Hosting the integration with scoped OAuth is the next acceptance step in [MCP issue #40](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/40). [Architecture and schemas](adr-004-api-and-mcp.md)
+
+## Reviewed market plans
+
+`GET /api/v1/public/sandbox/plans/{eventId}` returns one reviewed workspace snapshot with a versioned `items` list. Items have `kind: "restriction"` or `kind: "vendor"`. A booth can have an operator pin, an approximate pin, or a written location. Vendor schedules include local times and resolved UTC instants when supplied. The response has a content ETag and returns 404 after withdrawal. The hosted preview requires the same signed browser workspace as closure reads.
+
+A closure-only draft keeps plan version 1. A plan with vendor locations uses version 2, retains `entries` for restrictions and adds `placements`. Save through the existing revisioned plan command and operation receipt. A version 2 publication requires an explicit boolean `includeVendorLocations`. Use `true` in the reviewed publication command to share saved vendor locations. Both versions keep the native and DTA closure feeds scoped to restrictions. The mixed public response excludes private notes and internal block linkage.
+
+The local MCP Worker exposes read-only `get_published_plan` with `{ "eventId": "fixture-june" }`. Its `data` and `etag` match the loopback HTTP plan response for the same fixture. The hosted browser preview serves HTTP. Hosted machine identity and MCP are tracked in [issue #40](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/40).

@@ -25,8 +25,9 @@ function regionalViewport(region: Region, geometry?: Geometry): string {
 }
 
 const emptyReferences: Road[] = []
+const emptyPlacements: NonNullable<MapPlan['placements']> = []
 
-export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', handles = null, selectionId = '', focusId = '', fullReference, pickPoints, onPickPosition, onHandles = () => {} }: {
+export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', handles = null, selectionId = '', focusId = '', fullReference, pickPoints, onPickPosition, onPlacePosition, onHandles = () => {} }: {
   region: Region
   plan: MapPlan
   engine?: Engine
@@ -37,6 +38,7 @@ export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', 
   fullReference?: Road
   pickPoints?: LimitPoints
   onPickPosition?: MapOptions['onPickPosition']
+  onPlacePosition?: MapOptions['onPlacePosition']
   onHandles?: (points: NonNullable<Handles>) => void
 }) {
   const container = useRef<HTMLDivElement>(null), adapter = useRef<MapAdapter | null>(null)
@@ -44,12 +46,14 @@ export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', 
   const catalog = region.regionalRoads
   const picking = !!onPickPosition
   const restrictionsLabel = picking ? 'Street limits preview' : purpose === 'route-preview' ? 'Selected route preview'
-    : purpose === 'publication' ? 'Published practice restrictions' : 'Draft practice restrictions'
+    : purpose === 'publication' ? (plan.placements?.length ? 'Published practice plan' : 'Published practice restrictions') : 'Draft practice restrictions'
   const callback = useRef(onHandles); callback.current = onHandles
   const picker = useRef(onPickPosition); picker.current = onPickPosition
+  const place = useRef(onPlacePosition); place.current = onPlacePosition
   const streetGuide = picking ? fullReference : undefined
   const mapped = plan.entries.filter(entry => entry.status !== 'cancelled' && entry.geometry)
-  const focused = mapped.find(entry => entry.id === (selectionId || focusId)) ?? mapped[0]
+  const sites = plan.placements ?? emptyPlacements
+  const focused = [...mapped, ...sites].find(entry => entry.id === (selectionId || focusId)) ?? mapped[0] ?? sites.find(site => site.geometry)
   const bbox = catalog ? regionalViewport(region, fullReference?.geometry ?? focused?.geometry) : ''
   const [mapRetry, setMapRetry] = useState(0)
   const mapKey = JSON.stringify([region.id, bbox, mapRetry])
@@ -88,6 +92,7 @@ export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', 
     const target = container.current
     if (!target) return () => window.clearTimeout(timeout)
     void startMap(engine, { container: target, region, fitRestrictions: purpose !== 'route-preview' || !!catalog,
+      onPlacePosition: point => place.current?.(point),
       onPickPosition: picking ? (point, tolerance) => picker.current?.(point, tolerance) : undefined,
       onReady: () => { if (!disposed) { window.clearTimeout(timeout); setReady(true); container.current?.setAttribute('data-ready-ms', String(Math.round(performance.now()-start))) } },
       onFailure: fail, onHandles: points => callback.current(points) }, () => !disposed).then(instance => {
@@ -108,6 +113,8 @@ export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', 
     </div>}
     <figcaption><span className={picking && !mapped.length ? 'map-key street-guide-key' : 'map-key'} aria-hidden="true" /> {restrictionsLabel}. {catalog
       ? <>Street data from <a href={catalog.url} target="_blank" rel="noreferrer">{catalog.attribution}</a>.</>
-      : real ? <>Gray lines are real downtown Fayetteville reference streets from the <a href={fayettevilleReference.url} target="_blank" rel="noreferrer">City of Fayetteville ArcGIS Fay_streets layer</a>, a pinned snapshot dated {fayettevilleReference.retrievedOn}.</> : 'Gray lines are fictitious reference streets.'}</figcaption>
+      : real ? <>Gray lines are real downtown Fayetteville reference streets from the <a href={fayettevilleReference.url} target="_blank" rel="noreferrer">City of Fayetteville ArcGIS Fay_streets layer</a>, a pinned snapshot dated {fayettevilleReference.retrievedOn}.</> : 'Gray lines are fictitious reference streets.'}
+      {sites.some(site => site.geometry) && <span className="vendor-map-legend"><span className="vendor-map-key" aria-hidden="true" />Vendor locations</span>}
+    </figcaption>
   </figure>
 }

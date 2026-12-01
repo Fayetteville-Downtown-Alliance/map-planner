@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { ReferenceError, eventInputSchema, regions, roadsFor } from '@map-planner/domain'
+import { PlanValidationError, ReferenceError, eventInputSchema, publishedPlan, publishedPlanSchema, regions, roadsFor } from '@map-planner/domain'
 import { inspectLayer, referenceSources } from '@map-planner/gis'
 import { PlannerStore, StoreError } from './planner-store'
 import { closureQuerySchema, closureSnapshotResponse, readPublishedClosures } from './closure-reader'
@@ -12,6 +12,7 @@ import { publicDtaClosureResponse } from './public-dta-closures'
 
 const operationIdSchema = z.string().uuid()
 const revisionSchema = z.number().int().nonnegative()
+const publicationCommand = z.object({ expectedRevision: revisionSchema }).strict()
 const closureParameters = z.toJSONSchema(closureQuerySchema).properties!
 const dateParameter = {
   type: 'string',
@@ -67,8 +68,11 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
   for (const action of ['publish', 'withdraw'] as const) {
     app.post(`${orgPath}/events/:event/${action}`, async c => {
       const id = operationIdSchema.parse(c.req.header('Idempotency-Key'))
-      const body = z.object({ expectedRevision: revisionSchema }).strict().parse(await c.req.json())
-      return c.json(store.update('sandbox', c.req.param('event'), id, body.expectedRevision, action))
+      const input = await c.req.json()
+      const body = (action === 'publish'
+        ? publicationCommand.extend({ includeVendorLocations: z.boolean().optional() }) : publicationCommand).parse(input)
+      const includeVendorLocations = 'includeVendorLocations' in body ? body.includeVendorLocations : undefined
+      return c.json(store.update('sandbox', c.req.param('event'), id, body.expectedRevision, action, includeVendorLocations))
     })
   }
   app.get('/api/v1/regions/:region/roads', c => {
@@ -90,6 +94,12 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
     const details = region && findStreetDetails(region, c.req.param('street'))
     if (!details) return c.json({ error: { code: 'not_found', message: 'This street is unavailable in the selected region.' } }, 404)
     return c.json(details)
+  })
+  app.get('/api/v1/public/:org/plans/:event', c => {
+    if (c.req.param('org') !== 'sandbox') throw new StoreError(404, 'not_found', 'Unknown public workspace.')
+    const snapshot = publishedPlan(store.get('sandbox', c.req.param('event')))
+    if (!snapshot) throw new StoreError(404, 'not_published', 'This plan has no reviewed publication.')
+    return closureSnapshotResponse(c, snapshot)
   })
   app.get('/api/v1/public/:org/closures', c => {
     if (c.req.param('org') !== 'sandbox') return c.json({ error: { code: 'not_found', message: 'Unknown public workspace.' } }, 404)
@@ -130,6 +140,14 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
     servers: [{ url: options.hostedPreview ? new URL(c.req.url).origin : 'http://127.0.0.1:8788' }],
     paths: {
       '/api/health': { get: { responses: { '200': { description: 'Sandbox health and outbound-delivery state.' } } } },
+      '/api/v1/public/{org}/plans/{event}': { get: { parameters: [
+        { name: 'org', in: 'path', required: true, schema: { type: 'string', const: 'sandbox' } },
+        { name: 'event', in: 'path', required: true, schema: { type: 'string' } },
+      ], responses: {
+        '200': { description: 'Reviewed plan items in this workspace. Vendor locations appear only if explicitly included at publication.', content: { 'application/json': { schema: z.toJSONSchema(publishedPlanSchema) } } },
+        '304': { description: 'Reuse a matching prior reviewed snapshot.' },
+        '404': { description: 'The event is unavailable or has no reviewed publication.' },
+      } } },
       '/api/v1/public/{org}/closures': { get: { parameters: [
         { name: 'org', in: 'path', required: true, schema: { type: 'string', const: 'sandbox' } },
         { name: 'date', in: 'query', schema: dateParameter },
@@ -151,7 +169,7 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
     if (error instanceof StoreError) return c.json({ error: { code: error.code, message: error.message } }, error.status as 400 | 404 | 409 | 429)
     if (error instanceof z.ZodError) return c.json({ error: { code: 'validation', message: error.issues.map(i => `${i.path.join('.') || 'Request'}: ${i.message}`).join(' ') } }, 400)
     if (error instanceof SyntaxError) return c.json({ error: { code: 'invalid_json', message: 'Send valid JSON.' } }, 400)
-    if (error instanceof ReferenceError || error instanceof RangeError || (error instanceof Error && /Each restriction|Confirmed no restrictions|reopening must|parking restrictions/.test(error.message))) return c.json({ error: { code: 'validation', message: error.message } }, 400)
+    if (error instanceof PlanValidationError || error instanceof ReferenceError || error instanceof RangeError || (error instanceof Error && /Each restriction|Confirmed no restrictions|reopening must|parking restrictions/.test(error.message))) return c.json({ error: { code: 'validation', message: error.message } }, 400)
     console.error('[map-planner] Request failed', { name: error.name })
     return c.json({ error: { code: 'internal_error', message: 'The request failed. Keep your draft and check its operation receipt before retrying.' } }, 500)
   })

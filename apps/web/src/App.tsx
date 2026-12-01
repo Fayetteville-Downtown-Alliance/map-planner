@@ -1,10 +1,12 @@
+import { VendorLocations, vendorSideLabels } from './VendorLocations'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { anchorFor, clippedGeometry, emptyPlan, fayettevilleDraftTitle, fayettevilleReference, fayettevilleRegionId, regions, roadsFor, type EventRecord, type Plan, type Region, type Restriction, type Road } from '@map-planner/domain'
+import { anchorFor, clippedGeometry, emptyPlan, fayettevilleDraftTitle, fayettevilleReference, fayettevilleRegionId, maxVendorPlacements, regions, roadsFor, vendorPlacements, type VendorPlacement, type EventRecord, type Plan, type Region, type Restriction, type Road } from '@map-planner/domain'
 import { ApiError, command, read, receipt, type PendingCommand, type Session } from './api'
 import { clearDraft, loadDraft, saveDraft, setDraftScope, pendingCreationKey } from './drafts'
 import { RestrictionLocationPicker } from './RestrictionLocationPicker'
 import { RegionalLocationPicker, type StreetLimits } from './RegionalLocationPicker'
 import { ReferenceWorkbench } from './ReferenceWorkbench'
+import { PublishedPlan } from './PublishedPlan'
 import { PublishedClosures } from './PublishedClosures'
 
 const root = '/api/v1/organizations/sandbox'
@@ -25,7 +27,7 @@ export function App() {
   useEffect(() => {
     const controller = new AbortController()
     void read<Session>('/api/v1/session', controller.signal).then(async s => {
-      if (view === 'closures') {
+      if (view === 'closures' || view === 'plan') {
         setSession(s)
         return
       }
@@ -47,6 +49,7 @@ export function App() {
     <div className="sandbox-notice">Practice plans use real street references in Fayetteville and Cumberland County.{session?.mode === 'isolated-synthetic-preview' && ' Your browser’s workspace and publications expire after seven days.'}</div>
     <main id="main" tabIndex={-1}>
       {view === 'closures' ? <PublishedClosures />
+        : view === 'plan' ? <PublishedPlan id={eventId} />
         : error ? <section className="page"><h1>Workspace unavailable</h1><p role="alert">{error}</p><button onClick={() => window.location.reload()}>Try loading again</button></section>
         : !session ? <p className="page" role="status">Loading your local workspace…</p>
         : view === 'sources' ? <Sources sources={session.referenceSources} />
@@ -54,7 +57,7 @@ export function App() {
         : <div className="workspace"><aside className="sidebar" aria-label="Events">
           <details className="event-switcher" open={eventsOpen} onToggle={e => setEventsOpen(e.currentTarget.open)}>
             <summary>Your events <span className="event-count">{events.length}</span></summary>
-            <ul className="event-list">{events.map(event => <li key={event.id}><a href={`/?event=${event.id}`} aria-current={selected?.id === event.id ? 'page' : undefined}><strong>{event.title}</strong><span>{event.date} · {event.plan.entries.length} restrictions</span><span>{event.publication ? `Published version ${event.publication.version}` : 'Draft only'}</span></a></li>)}</ul>
+            <ul className="event-list">{events.map(event => <li key={event.id}><a href={`/?event=${event.id}`} aria-current={selected?.id === event.id ? 'page' : undefined}><strong>{event.title}</strong><span>{event.date} · {event.plan.entries.length} restrictions{event.plan.version === 2 && event.plan.placements.length > 0 ? ` · ${event.plan.placements.length} vendor locations` : ''}</span><span>{event.publication ? `Published version ${event.publication.version}` : 'Draft only'}</span></a></li>)}</ul>
           </details>
           <NewEvent />
         </aside><section className="editor-space">{selected ? <Editor key={selected.id} initial={selected} hostedPreview={session.mode === 'isolated-synthetic-preview'} onSaved={updated => setEvents(current => current.map(e => e.id === updated.id ? updated : e))} /> : <><h1>{eventId ? 'Event unavailable' : 'Start a street plan'}</h1><p>{eventId ? 'This event is not in the local workspace. Choose an event from the list.' : 'Create a demonstration event to begin.'}</p></>}</section></div>}
@@ -106,6 +109,8 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
   const [busy, setBusy] = useState(false)
   const [latest, setLatest] = useState<EventRecord | null>(null)
   const [reviewed, setReviewed] = useState(false)
+  const [includeVendorLocations, setIncludeVendorLocations] = useState(initial.publication?.includeVendorLocations === true)
+  const [placementTarget, setPlacementTarget] = useState('')
   const [focusId, setFocusId] = useState('')
   const [adding, setAdding] = useState(() => plan.entries.length === 0)
   const composer = useRef<HTMLDetailsElement>(null)
@@ -117,18 +122,21 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
   const conflict = baseRevision !== event.revision || error.includes('elsewhere')
   const activeRestrictions = plan.entries.filter(entry => entry.status !== 'cancelled').length
   const savedRestrictions = event.plan.entries.filter(entry => entry.status !== 'cancelled')
-  const startingEmpty = !dirty && !pending && !plan.entries.length && event.revision === 0
+  const vendors = vendorPlacements(plan)
+  const savedVendors = vendorPlacements(event.plan)
+  const placement = vendors.find(item => item.id === placementTarget)
+  const startingEmpty = !dirty && !pending && !plan.entries.length && event.revision === 0 && vendors.length === 0
   useEffect(() => {
     if (!focusNew.current) return
-    document.getElementById(`restriction-${focusNew.current}`)?.focus()
+    document.getElementById(focusNew.current)?.focus()
     focusNew.current = ''
-  }, [plan.entries])
+  }, [plan])
   useEffect(() => {
     if (restored.error) return // Preserve incompatible stored drafts until explicitly handled.
     try { saveDraft(event.id, { version: 1, baseRevision, plan, pending }); setStorageError('') }
     catch { setStorageError('Device draft storage is unavailable. Copy your written work before leaving this page.') }
   }, [event.id, baseRevision, plan, pending, restored.error])
-  useEffect(() => { setReviewed(false) }, [event.revision, dirty])
+  useEffect(() => { setReviewed(false) }, [event.revision, dirty, includeVendorLocations])
   useEffect(() => {
     if (!dirty && !pending) return
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
@@ -137,11 +145,12 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
   }, [dirty, pending])
   function adopt(result: EventRecord) {
     setEvent(result); onSaved(result); setBaseRevision(result.revision); setPlan(result.plan); setPending(null); setLatest(null)
+    setPlacementTarget(''); setIncludeVendorLocations(result.publication?.includeVendorLocations === true)
     clearDraft(result.id)
   }
   async function perform(action: 'save' | 'publish' | 'withdraw') {
     setError(''); setNotice(''); setBusy(true)
-    const attempt: PendingCommand = { id: crypto.randomUUID(), path: `${root}/events/${event.id}/${action === 'save' ? 'plan' : action}`, method: action === 'save' ? 'PATCH' : 'POST', body: { expectedRevision: baseRevision, ...(action === 'save' ? { plan } : {}) } }
+    const attempt: PendingCommand = { id: crypto.randomUUID(), path: `${root}/events/${event.id}/${action === 'save' ? 'plan' : action}`, method: action === 'save' ? 'PATCH' : 'POST', body: { expectedRevision: baseRevision, ...(action === 'save' ? { plan } : {}), ...(action === 'publish' && event.plan.version === 2 ? { includeVendorLocations } : {}) } }
     try {
       // Store the exact queued snapshot BEFORE sending, so reload cannot create a new operation.
       saveDraft(event.id, { version: 1, baseRevision, plan, pending: attempt }); setPending(attempt)
@@ -157,12 +166,43 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
     const reference = road && anchorFor(region, road, limits?.startFraction, limits?.endFraction)
     const entry: Restriction = { id: crypto.randomUUID(), label: limits?.label ?? road?.label ?? 'Written location — review limits', referenceId: road?.id ?? '', geometry: road && reference ? clippedGeometry(road, reference) : null, ...(reference ? { reference } : {}), impact: 'full', status: 'planned', direction: 'both',
       startsAt: `${event.date}T09:00`, endsAt: `${event.date}T17:00`, parkingStartsAt: '', accessNotes: '', sourceUrl: '', detour: '' }
-    focusNew.current = entry.id
+    focusNew.current = `restriction-${entry.id}`
     setPlan(value => ({ ...value, entries: [...value.entries, entry], noRoadClosuresConfirmed: false }))
     setAdding(false)
     if (road && (region.id === fayettevilleRegionId || region.regionalRoads)) setFocusId(entry.id)
   }
   function change(id: string, patch: Partial<Restriction>) { setPlan(value => ({ ...value, entries: value.entries.map(item => item.id === id ? { ...item, ...patch } : item) })) }
+  function addVendor() {
+    if (vendors.length >= maxVendorPlacements) return
+    const names = new Set(vendors.map(item => item.label.trim().toLowerCase()))
+    let number = 1
+    while (names.has(`booth ${String(number).padStart(2, '0')}`)) number++
+    const item: VendorPlacement = {
+      kind: 'vendor', id: crypto.randomUUID(), label: `Booth ${String(number).padStart(2, '0')}`,
+      location: '', side: '', geometry: null, pinSource: null, startsAt: '', endsAt: '',
+    }
+    focusNew.current = `vendor-${item.id}`
+    setPlan(value => ({ ...value, version: 2, placements: [...vendorPlacements(value), item] }))
+  }
+  function editVendor(id: string, patch: Partial<VendorPlacement>) {
+    setPlan(value => value.version !== 2 ? value : {
+      ...value, placements: value.placements.map(item => item.id === id ? { ...item, ...patch } : item),
+    })
+  }
+  function removeVendor(id: string) {
+    setPlan(value => value.version !== 2 ? value : { ...value, placements: value.placements.filter(item => item.id !== id) })
+    if (placementTarget === id) setPlacementTarget('')
+    document.getElementById('add-vendor-location')?.focus()
+  }
+  function cancelPlacement() {
+    setPlacementTarget('')
+    document.getElementById(`vendor-pin-${placementTarget}`)?.focus()
+  }
+  function placeVendor(id: string, coordinates: [number, number], pinSource: 'operator' | 'approximate') {
+    editVendor(id, { geometry: { type: 'Point', coordinates }, pinSource })
+    setFocusId(id)
+    setPlacementTarget('')
+  }
   async function compareSaved() {
     try { setLatest(await read<EventRecord>(`${root}/events/${event.id}`)); setError('') }
     catch (error) { setError(message(error)) }
@@ -186,6 +226,9 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
         finally { setBusy(false) }
       }}>Check operation receipt</button>
     </section>}
+    <div className="plan-item-actions">
+      <button type="button" id="add-vendor-location" disabled={!editable || vendors.length >= maxVendorPlacements} onClick={addVendor}>Add vendor location</button>
+    </div>
     <section className="restriction-section" aria-labelledby="restrictions-heading">
       <div className="section-heading restriction-heading">
         <h2 id="restrictions-heading">Street restrictions</h2>
@@ -199,7 +242,9 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
             : region.regionalRoads ? <RegionalLocationPicker region={region} disabled={addDisabled} onAdd={addRestriction} />
             : <div className="add-row"><label>Location<select value={roadId} onChange={e => setRoadId(e.target.value)}>{roads.map(road => <option key={road.id} value={road.id}>{road.label}</option>)}<option value="written">Written location · unmapped</option></select></label><button disabled={addDisabled} onClick={() => addRestriction(roads.find(road => road.id === roadId))}>Add restriction</button></div>)}
         </details>
-        <ReferenceWorkbench region={region} plan={plan} focusId={focusId} disabled={!editable} revision={event.revision} onChange={change} />
+        <ReferenceWorkbench region={region} plan={plan} focusId={focusId} disabled={!editable} revision={event.revision} onChange={change}
+          placement={editable && placement ? placement.label.trim() || 'this booth' : undefined} onCancelPlacement={cancelPlacement}
+          onPlacePosition={editable && placement ? point => placeVendor(placement.id, point, 'operator') : undefined} />
         <div className="restriction-list">
           {!plan.entries.length && <p className="empty-state">{plan.noRoadClosuresConfirmed ? 'No road or parking restrictions confirmed for this event.' : 'No restrictions are recorded.'}</p>}
           {plan.entries.length > 0 && <p className="hint schedule-zone">Times use {region.timeZone === 'America/New_York' ? 'Eastern Time' : region.timeZone === 'America/Los_Angeles' ? 'Pacific Time' : region.timeZone}.</p>}
@@ -208,6 +253,10 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
             if (plan.entries.length === 1) setAdding(true)
             composer.current?.querySelector('summary')?.focus()
           }} /></li>)}</ol>
+          <VendorLocations region={region} roads={roads} items={vendors} disabled={!editable} placementTarget={placementTarget}
+            onEdit={editVendor} onRemove={removeVendor}
+            onApproximate={(id, point) => placeVendor(id, point, 'approximate')}
+            onPick={id => { setPlacementTarget(id); document.getElementById('draft-map-heading')?.focus() }} />
         </div>
       </div>
     </section>
@@ -221,8 +270,9 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
       {notice && <p role="status" className="notice">{notice}</p>}
       {conflict && <div className="notice"><p>Your draft started at revision {baseRevision}; the saved event is revision {event.revision}. Compare before applying it.</p>{compare}</div>}
     </div>
-    {latest && <section className="comparison"><h2>Saved revision {latest.revision}</h2><p>Your draft has {plan.entries.length} restrictions; the server has {latest.plan.entries.length}.</p><ul>{latest.plan.entries.map(e => <li key={e.id}>{e.label}: {e.startsAt} to {e.endsAt}</li>)}</ul><p>Keeping your draft against this revision can replace someone else’s changes on the next save. Review the differences first.</p><div className="actions"><button disabled={busy || !!pending} onClick={() => { setEvent(latest); onSaved(latest); setBaseRevision(latest.revision); setLatest(null); setNotice('Latest revision loaded as the comparison base. Your draft is unchanged.') }}>Keep my draft against revision {latest.revision}</button><button disabled={busy || !!pending} onClick={() => { adopt(latest); setNotice('Loaded the saved plan and discarded this device draft.') }}>Discard my draft and load saved plan</button></div></section>}
-    {(savedRestrictions.length > 0 || event.publication) && <details className="publication"><summary>Review and publish a saved plan</summary><p>{event.publication ? `Published version ${event.publication.version} stays unchanged while you edit a draft.` : 'Review the saved plan before publishing.'}</p>
+    {latest && <section className="comparison"><h2>Saved revision {latest.revision}</h2><p>Your draft has {plan.entries.length} restrictions and {vendors.length} vendor locations. The server has {latest.plan.entries.length} restrictions and {vendorPlacements(latest.plan).length} vendor locations.</p><ul>{latest.plan.entries.map(e => <li key={e.id}>{e.label}: {e.startsAt} to {e.endsAt}</li>)}
+      {vendorPlacements(latest.plan).map(item => <li key={item.id}>{item.label}{item.location ? ` · ${item.location}` : ''}</li>)}</ul><p>Keeping your draft against this revision can replace someone else’s changes on the next save. Review the differences first.</p><div className="actions"><button disabled={busy || !!pending} onClick={() => { setEvent(latest); onSaved(latest); setBaseRevision(latest.revision); setLatest(null); setNotice('Latest revision loaded as the comparison base. Your draft is unchanged.') }}>Keep my draft against revision {latest.revision}</button><button disabled={busy || !!pending} onClick={() => { adopt(latest); setNotice('Loaded the saved plan and discarded this device draft.') }}>Discard my draft and load saved plan</button></div></section>}
+    {(savedRestrictions.length > 0 || savedVendors.length > 0 || event.publication) && <details className="publication"><summary>Review and publish a saved plan</summary><p>{event.publication ? `Published version ${event.publication.version} stays unchanged while you edit a draft.` : 'Review the saved plan before publishing.'}</p>
       {dirty && <p className="notice">Save your draft before reviewing it for publication.</p>}
       <ul className="review-list">{savedRestrictions.map(e => <li key={e.id}>
         <strong>{e.label}</strong>
@@ -232,11 +282,23 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
         {e.direction !== 'both' && <div>{e.direction === 'from_to' ? 'Along the reference direction' : 'Against the reference direction'}</div>}
         {e.detour && <div>{e.detour}</div>}
       </li>)}</ul>
+      {savedVendors.length > 0 && <>
+        <label className="checkbox"><input type="checkbox" checked={includeVendorLocations} disabled={dirty || busy || !!pending}
+          onChange={event => setIncludeVendorLocations(event.target.checked)} />Include vendor locations in this preview publication</label>
+        {includeVendorLocations && <ul className="review-list">{savedVendors.map(item => <li key={item.id}>
+          <strong>{item.label}</strong>
+          <div>{[item.location, vendorSideLabels[item.side], item.pinSource === 'approximate' ? 'Approximate pin' : item.geometry ? 'Map pin' : 'Written location'].filter(Boolean).join(' · ')}</div>
+          {item.startsAt && <div>{item.startsAt.replace('T', ' ')} to {item.endsAt.replace('T', ' ')} ({region.timeZone})</div>}
+        </li>)}</ul>}
+      </>}
       <label className="checkbox"><input type="checkbox" checked={reviewed} disabled={dirty || busy || !!pending} onChange={e => setReviewed(e.target.checked)} />I checked the saved locations, time windows and status.</label>
-      <div className="actions"><button className="primary" disabled={!reviewed || dirty || busy || !!pending || !savedRestrictions.length} onClick={() => void perform('publish')}>Publish reviewed saved plan</button>
+      <div className="actions"><button className="primary" disabled={!reviewed || dirty || busy || !!pending || !(savedRestrictions.length || (includeVendorLocations && savedVendors.length))} onClick={() => void perform('publish')}>Publish reviewed saved plan</button>
         {event.publication && <button disabled={busy || !!pending || dirty} onClick={() => void perform('withdraw')}>Withdraw publication</button>}
       </div><p className="hint">Publication sends no emails and makes no navigation-provider submissions.</p>
-      {event.publication && <a className="download-link" href="/api/v1/public/sandbox/closures?format=geojson" target="_blank" rel="noreferrer">Open published workspace GeoJSON</a>}
+      {event.publication && <div className="actions">
+        {event.publication.plan.entries.some(item => item.status !== 'cancelled') && <a className="download-link" href="/api/v1/public/sandbox/closures?format=geojson" target="_blank" rel="noreferrer">Open published workspace GeoJSON</a>}
+        <a className="download-link" href={`/?view=plan&event=${event.id}`}>Open published plan</a>
+      </div>}
     </details>}
     <details className="editor-disclosure plan-options">
       <summary>Advanced plan options</summary>

@@ -155,3 +155,15 @@ body{overflow-wrap:anywhere}input,select,textarea,.form-grid>label{min-width:0}l
 @media (max-width: 760px) {
   .draft-map .map-canvas { height: 220px; }
 }
+
+.vendor-locations { margin-top: 1.25rem; border-top: 1px solid var(--border); padding-top: 1rem; }
+.vendor-location { margin-top: 1.2rem; }
+.plan-item-actions { margin: 0 0 1rem; }
+.vendor-location .location-search { margin-top: .8rem; }
+.vendor-location .location-search + label { margin-top: .8rem; }
+.vendor-location summary { color: var(--brand); font-size: .92rem; }
+.vendor-pin-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.map-placement { margin-bottom: .7rem; }
+.map-placement p { margin: 0 0 .5rem; }
+.vendor-map-legend { display: block; margin-top: .25rem; }
+.vendor-map-key { display: inline-block; width: .8rem; height: .8rem; margin-right: .45rem; vertical-align: -.05rem; border: 3px solid #1b5783; border-radius: 50%; background: #fff; }

@@ -4,7 +4,7 @@ import { PlanMap, type Engine } from './PlanMap'
 import { readRegionalRoads } from './api'
 import type { Handles } from './maps/contract'
 
-export function ReferenceWorkbench({ region, plan, focusId, disabled, revision, onChange }: { region: Region; plan: Plan; focusId: string; disabled: boolean; revision: number; onChange(id: string, patch: Partial<Restriction>): void }) {
+export function ReferenceWorkbench({ region, plan, focusId, disabled, revision, placement, onPlacePosition, onCancelPlacement, onChange }: { region: Region; plan: Plan; focusId: string; disabled: boolean; revision: number; placement?: string; onPlacePosition?(point: [number, number]): void; onCancelPlacement(): void; onChange(id: string, patch: Partial<Restriction>): void }) {
   const [toolsOpen, setToolsOpen] = useState(() => ['geoman', 'maplibre', 'openlayers'].includes(new URLSearchParams(window.location.search).get('map') ?? ''))
   const [engine, setEngine] = useState<Engine>(() => { const value = new URLSearchParams(window.location.search).get('map'); return value === 'geoman' || value === 'maplibre' ? value : 'openlayers' }), [id, setId] = useState('')
   const [start, setStart] = useState('0'), [end, setEnd] = useState('100'), [error, setError] = useState('')
@@ -56,8 +56,12 @@ export function ReferenceWorkbench({ region, plan, focusId, disabled, revision, 
     setStart(String(Number((limits[0].fraction*100).toFixed(4)))); setEnd(String(Number((limits[1].fraction*100).toFixed(4)))); setError('')
   }
   return <section className="draft-map" aria-labelledby="draft-map-heading">
-    <h2 id="draft-map-heading">Draft map</h2>
-    <PlanMap region={region} plan={displayPlan} engine={engine} focusId={focusId} handles={handles} selectionId={toolsOpen ? entry?.id ?? '' : ''} fullReference={toolsOpen && catalog ? road : undefined} onHandles={onHandles} />
+    <h2 id="draft-map-heading" tabIndex={-1}>Draft map</h2>
+    {placement && <div className="map-placement">
+      <p role="status">Choose a point on the map for {placement}.</p>
+      <button type="button" onClick={onCancelPlacement}>Cancel pin placement</button>
+    </div>}
+    <PlanMap region={region} plan={displayPlan} engine={engine} focusId={focusId} handles={handles} selectionId={toolsOpen ? entry?.id ?? '' : ''} fullReference={toolsOpen && catalog ? road : undefined} onHandles={onHandles} onPlacePosition={onPlacePosition} />
     <details className="map-tools" open={toolsOpen} onToggle={event => setToolsOpen(event.currentTarget.open)}>
     <summary>Advanced map tools</summary>
     <div className="form-grid"><label>Map renderer<select value={engine} onChange={e => setEngine(e.target.value as Engine)}><option value="maplibre">MapLibre · current viewer</option><option value="geoman">MapLibre + Geoman Free · comparison</option><option value="openlayers">OpenLayers · reference limits</option></select></label>

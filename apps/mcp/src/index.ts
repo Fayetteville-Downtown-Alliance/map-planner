@@ -1,12 +1,13 @@
 import { createMcpHandler } from 'agents/mcp/server'
+import { publishedPlan } from '@map-planner/domain'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { closureQuerySchema, closureSnapshotResponse, readPublishedClosures } from '../../api/src/closure-reader'
 import { fixtureEvents } from './fixtures'
-import { createClosureMcpServer } from './tools'
+import { createPlannerMcpServer } from './tools'
 
 const localHosts = ['127.0.0.1', 'localhost']
-const handler = createMcpHandler(() => createClosureMcpServer(() => fixtureEvents), {
+const handler = createMcpHandler(() => createPlannerMcpServer(() => fixtureEvents), {
   allowedHostnames: localHosts,
   allowedOriginHostnames: localHosts,
   corsOptions: false,
@@ -39,6 +40,13 @@ app.get('/api/v1/public/sandbox/closures', c => {
   }
   const payload = readPublishedClosures(fixtureEvents, query.data)
   return closureSnapshotResponse(c, payload, query.data.format)
+})
+
+app.get('/api/v1/public/sandbox/plans/:event', c => {
+  const event = fixtureEvents.find(item => item.id === c.req.param('event'))
+  const snapshot = event && publishedPlan(event)
+  if (!snapshot) return c.json({ error: { code: 'not_published', message: 'This plan has no reviewed publication.' } }, 404)
+  return closureSnapshotResponse(c, snapshot)
 })
 
 export default app

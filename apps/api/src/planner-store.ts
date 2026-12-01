@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { emptyPlan, fayettevilleDraftTitle, fayettevilleRegionId, regions, validatePlan, type EventInput, type EventRecord, type Plan } from '@map-planner/domain'
+import { emptyPlan, fayettevilleDraftTitle, fayettevilleRegionId, regions, validatePlan, vendorPlacements, type EventInput, type EventRecord, type Plan } from '@map-planner/domain'
 
 import { findRoadReference } from './regional-roads'
 
@@ -94,10 +94,20 @@ export class PlannerStore {
       if (action === 'save') {
         const region = regions.find(r => r.id === event.regionId)!
         plan = validatePlan(input, region.timeZone, region, findRoadReference)
+        if (event.plan.version === 2 && plan.version !== 2) {
+          throw new StoreError(409, 'plan_version_required', 'This plan uses vendor locations. Reload the editor before saving and keep a copy of any unsent edits.')
+        }
       }
       if (action === 'publish') {
-        if (!plan.entries.some(item => item.status !== 'cancelled')) throw new StoreError(400, 'no_active_restrictions', 'Save at least one active restriction before publishing.')
-        publication = { version: event.revision + 1, publishedAt: new Date().toISOString(), plan: structuredClone(plan) }
+        if (plan.version === 2 && typeof input !== 'boolean') {
+          throw new StoreError(409, 'plan_version_required', 'Reload the editor to review which vendor locations will be published.')
+        }
+        const includeVendorLocations = input === true && vendorPlacements(plan).length > 0
+        if (!plan.entries.some(item => item.status !== 'cancelled') && !includeVendorLocations) {
+          throw new StoreError(400, 'no_active_restrictions', 'Save a restriction or include saved vendor locations before publishing.')
+        }
+        publication = { version: event.revision + 1, publishedAt: new Date().toISOString(), plan: structuredClone(plan),
+          ...(includeVendorLocations ? { includeVendorLocations: true } : {}) }
       }
       if (action === 'withdraw') publication = null
       // Saved drafts do not change or implicitly withdraw an existing reviewed snapshot.

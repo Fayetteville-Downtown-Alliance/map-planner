@@ -30,7 +30,7 @@ export function readRegionalStreet(regionId: string, streetId: string, signal: A
   return read<StreetDetails>(`${streetPath(regionId)}/${encodeURIComponent(streetId)}`, signal)
 }
 export type PendingCommand = { id: string; path: string; method: string; body: unknown }
-const recordSchema = eventInputSchema.extend({ id: z.string().uuid(), organizationId: z.literal('sandbox'), revision: z.number().int().nonnegative(), plan: planSchema, publication: z.object({ version: z.number().int().nonnegative(), publishedAt: z.string(), plan: planSchema }).nullable() }).strict()
+const recordSchema = eventInputSchema.extend({ id: z.string().uuid(), organizationId: z.literal('sandbox'), revision: z.number().int().nonnegative(), plan: planSchema, publication: z.object({ version: z.number().int().nonnegative(), publishedAt: z.string(), plan: planSchema, includeVendorLocations: z.literal(true).optional() }).nullable() }).strict()
 function acceptedRecord(value: unknown): EventRecord {
   const result = recordSchema.safeParse(value)
   if (!result.success) throw new ApiError('unknown_outcome', 'The accepted record could not be verified. Keep your draft and check its receipt.')

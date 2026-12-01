@@ -1,0 +1,56 @@
+import { useEffect, useState } from 'react'
+import { publishedPlanSchema, regions, type publishedPlan } from '@map-planner/domain'
+import { ApiError, read } from './api'
+import { PlanMap } from './PlanMap'
+import { vendorSideLabels } from './VendorLocations'
+
+type Snapshot = NonNullable<ReturnType<typeof publishedPlan>>
+const restrictionImpacts = { full: 'Closed to traffic', lane: 'Lane restriction', parking: 'Parking only' }
+
+export function PublishedPlan({ id }: { id: string | null }) {
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
+  const [problem, setProblem] = useState('')
+  const [retry, setRetry] = useState(0)
+  const endpoint = id ? `/api/v1/public/sandbox/plans/${encodeURIComponent(id)}` : ''
+  useEffect(() => {
+    if (!endpoint) return
+    const controller = new AbortController()
+    setProblem('')
+    void read<unknown>(endpoint, controller.signal)
+      .then(data => {
+        if (!controller.signal.aborted) setSnapshot(publishedPlanSchema.parse(data))
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) setProblem(error instanceof ApiError && error.status === 404
+          ? 'This plan has no reviewed publication in your workspace.' : 'The reviewed plan could not be loaded.')
+      })
+    return () => controller.abort()
+  }, [endpoint, retry])
+
+  if (!snapshot) return <section className="page">
+    <h1>Published plan</h1>
+    {id && !problem ? <p role="status">Loading the reviewed plan…</p> : <>
+      <p role="status">{problem || 'Choose a published event from your workspace.'}</p>
+      {id && <button type="button" onClick={() => setRetry(value => value + 1)}>Retry published plan</button>}
+    </>}
+  </section>
+
+  const region = regions.find(item => item.id === snapshot.regionId)
+  const entries = snapshot.items.filter(item => item.kind === 'restriction')
+  const placements = snapshot.items.filter(item => item.kind === 'vendor')
+  return <section className="page published-plan">
+    <p className="context">Reviewed practice plan</p>
+    <h1>{snapshot.title}</h1>
+    <p>{snapshot.date} · {region?.name} · Version {snapshot.publicationVersion}</p>
+    {region && snapshot.items.some(item => item.geometry) && <PlanMap region={region} plan={{ entries, placements }} engine="openlayers" purpose="publication" />}
+    <h2>Plan items</h2>
+    <ul className="review-list">{snapshot.items.map(item => <li key={item.id}>
+      <strong>{item.label}</strong>
+      <div>{item.kind === 'vendor'
+        ? ['Vendor location', item.location, vendorSideLabels[item.side], item.pinSource === 'approximate' ? 'Approximate pin' : item.geometry ? 'Map pin' : 'Written location'].filter(Boolean).join(' · ')
+        : restrictionImpacts[item.impact]}</div>
+      {item.startsAt && <div>{item.startsAt.replace('T', ' ')} to {item.endsAt.replace('T', ' ')} ({snapshot.timeZone})</div>}
+    </li>)}</ul>
+    <div className="actions"><a href={`/?event=${encodeURIComponent(snapshot.id)}`}>Back to planner</a><a href={endpoint}>View published JSON</a></div>
+  </section>
+}
