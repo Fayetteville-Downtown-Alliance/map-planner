@@ -1,5 +1,9 @@
 # Cloudflare preview release
 
+## November 30, 2026 Published closures release
+
+The preview served runtime revision `101238042c5265dc7df1e860c77a4b7f59dd416c` after the dated closure page deployed. It used the same browser workspace storage and signing key. A Hay Street practice publication created before deployment remained available at revision 2. Four hosted Worker checks passed, and the map and written list were inspected in desktop Chromium and iPhone-sized WebKit. The current runtime revision is available from [preview health](https://map-planner-preview.wemea-5ahhf.workers.dev/api/health). [Release verification](https://github.com/Fayetteville-Downtown-Alliance/map-planner/pull/41#issuecomment-7295618623) · [Main CI](https://github.com/Fayetteville-Downtown-Alliance/map-planner/actions/runs/46540045061)
+
 ## November 30, 2026 date-range release
 
 The synthetic preview served main revision `5a1a546c9b985dacc8755fe533c8d7c173c61f2c` under Worker version `2e9bba7a-dbc6-43b9-adc9-8716023c3900`. The existing signing key and Durable Object binding preserved a pre-release synthetic event and its operation receipt. The four hosted Chromium and phone WebKit cases passed, including range reads, conditional HEAD, withdrawal, and workspace isolation. Hosted ETag checks compare the validator value because Cloudflare can weaken a strong validator on a compressed response. [Main CI](https://github.com/Fayetteville-Downtown-Alliance/map-planner/actions/runs/46532230770) · [Cloudflare ETag behavior](https://developers.cloudflare.com/cache/reference/etag-headers/)

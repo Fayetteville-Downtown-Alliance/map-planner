@@ -1,6 +1,17 @@
 # Implementation status
 
-November 9, 2026. Work branch: `planning/standalone-migration`. Original code, synthetic records and reference geometry only. A separate [Cloudflare synthetic preview](https://map-planner-preview.wemea-5ahhf.workers.dev/) is now deployed; no real-data migration or production organizational rollout.
+## Current baseline
+
+New work starts from `main`. The [hosted preview](https://map-planner-preview.wemea-5ahhf.workers.dev/) uses browser-isolated synthetic workspaces and the pinned downtown Fayetteville street reference from DTA. DTA remains the operational system through the shadow pilot.
+
+- The preview supports source-bound road limits, draft recovery, revision checks, reviewed publication and withdrawal. **Published closures** shows dated maps, written restrictions, upcoming dates and dated GeoJSON. [Latest runtime verification](cloudflare-preview-release.md)
+- The HTTP API supports day, range, upcoming and DTA-style reads. Hosted reads require the browser workspace session. [Closure API quickstart](closure-api.md)
+- The stateless Cloudflare MCP transport has a local prototype. Product tools and authenticated hosted integration are tracked in [#40](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/40). [MCP architecture and schemas](adr-004-api-and-mcp.md)
+- Shared organizational publishing, production identity, broader source coverage and the DTA shadow pilot remain open. [Roadmap](../roadmap.md)
+
+## Initial implementation record
+
+The first slice was built on `planning/standalone-migration` in November 2026. The sections below describe dated evidence from that work.
 
 ## First vertical slice
 
