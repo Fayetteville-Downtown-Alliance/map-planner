@@ -39,11 +39,20 @@ test('offers both sides of Market Square and preserves original single-block IDs
   expect(streetSpans('Market Sq', hay, endpoint('Hay St', 'Market Sq'))).toEqual([])
 })
 
-test('separates disconnected Ray Avenue sections with duplicate cross-street names', () => {
-  const ends = streetIntersections('Ray Ave')
-  expect(ends.filter(end => end.label.startsWith('Hay St / Old St')).map(end => end.label)).toEqual([
-    'Hay St / Old St (toward Maiden Ln)',
-    'Hay St / Old St (toward Pennmark Pl)',
+test('joins the sub-decimetre source seam on Ray Avenue without joining distinct Winslow Street ends', () => {
+  const ray = 'Ray Ave'
+  const from = endpoint(ray, 'Moore St')
+  const to = endpoint(ray, 'W Russell St')
+  const [forward] = streetSpans(ray, from, to)
+  const [reverse] = streetSpans(ray, to, from)
+  expect(forward.blocks).toBe(7)
+  expect(reverse.road.geometry.coordinates).toEqual([...forward.road.geometry.coordinates].reverse())
+  expect(streetIntersections(ray).filter(end => end.label === 'Hay St / Old St')).toHaveLength(1)
+
+  const winslow = 'Winslow St'
+  expect(streetIntersections(winslow).filter(end => end.label.startsWith('Rankin St')).map(end => end.label)).toEqual([
+    'Rankin St (toward Kyle St)',
+    'Rankin St (toward W Russell St)',
   ])
-  expect(streetSpans('Ray Ave', endpoint('Ray Ave', 'Moore St'), endpoint('Ray Ave', 'W Russell St'))).toEqual([])
+  expect(streetSpans(winslow, endpoint(winslow, 'Blount St'), endpoint(winslow, 'Franklin St'))).toEqual([])
 })
