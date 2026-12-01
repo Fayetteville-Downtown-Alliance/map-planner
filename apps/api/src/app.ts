@@ -6,6 +6,7 @@ import { ReferenceError, eventInputSchema, regions, roadsFor } from '@map-planne
 import { inspectLayer, referenceSources } from '@map-planner/gis'
 import { PlannerStore, StoreError } from './planner-store'
 import { closureQuerySchema, closureSnapshotResponse, readPublishedClosures } from './closure-reader'
+import { queryRegionalRoads } from './regional-roads'
 import { publicDtaClosureResponse } from './public-dta-closures'
 
 const operationIdSchema = z.string().uuid()
@@ -72,6 +73,7 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
   app.get('/api/v1/regions/:region/roads', c => {
     const region = regions.find(r => r.id === c.req.param('region'))
     if (!region) return c.json({ error: { code: 'not_found', message: 'Unknown region.' } }, 404)
+    if (region.regionalRoads) return c.json({ region, source: region.regionalRoads.attribution, ...queryRegionalRoads(region, c.req.query()) })
     const source = region.id === 'fayetteville'
       ? 'City of Fayetteville ArcGIS street reference, pinned to the October 11, 2026 DTA snapshot.'
       : 'Original synthetic reference geometry.'

@@ -1,30 +1,19 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { streetSearchTerms } from '@map-planner/domain'
 
 export type LocationOption = { id: string; label: string; keywords?: string }
 
-const abbreviations = new Map([
-  ['st', 'street'], ['ave', 'avenue'], ['blvd', 'boulevard'], ['rd', 'road'],
-  ['sq', 'square'], ['ln', 'lane'], ['dr', 'drive'], ['pl', 'place'],
-  ['ct', 'court'], ['pkwy', 'parkway'], ['n', 'north'], ['s', 'south'], ['e', 'east'], ['w', 'west'],
-])
-
-function searchTerms(text: string) {
-  const words = text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[a-z0-9]+/g) ?? []
-  if (words.length === 1 && (words[0] === 'and' || words[0].length === 1)) return words
-  return words.filter(word => word !== 'and').map(word => abbreviations.get(word) ?? word)
-}
-
 function matchingLocations(options: LocationOption[], query: string) {
-  const terms = searchTerms(query)
+  const terms = streetSearchTerms(query)
   if (!terms.length) return options
   const phrase = terms.join(' ')
   const exact: LocationOption[] = [], prefix: LocationOption[] = [], partial: LocationOption[] = []
   for (const option of options) {
-    const label = searchTerms(option.label).join(' ')
+    const label = streetSearchTerms(option.label).join(' ')
     if (label === phrase) exact.push(option)
     else if (label.startsWith(phrase)) prefix.push(option)
     else {
-      const searchable = option.keywords ? `${label} ${searchTerms(option.keywords).join(' ')}` : label
+      const searchable = option.keywords ? `${label} ${streetSearchTerms(option.keywords).join(' ')}` : label
       if (terms.every(term => searchable.includes(term))) partial.push(option)
     }
   }

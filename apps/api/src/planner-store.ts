@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { emptyPlan, fayettevilleDraftTitle, fayettevilleRegionId, regions, validatePlan, type EventInput, type EventRecord, type Plan } from '@map-planner/domain'
 
+import { findRoadReference } from './regional-roads'
+
 export class StoreError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message) }
 }
@@ -89,7 +91,10 @@ export class PlannerStore {
       if (event.revision !== expectedRevision) throw new StoreError(409, 'revision_conflict', 'This event changed elsewhere. Your draft is still here. Load the latest saved version to compare.')
       let publication = event.publication
       let plan = event.plan
-      if (action === 'save') plan = validatePlan(input, regions.find(r => r.id === event.regionId)!.timeZone, regions.find(r => r.id === event.regionId)!)
+      if (action === 'save') {
+        const region = regions.find(r => r.id === event.regionId)!
+        plan = validatePlan(input, region.timeZone, region, findRoadReference)
+      }
       if (action === 'publish') {
         if (!plan.entries.some(item => item.status !== 'cancelled')) throw new StoreError(400, 'no_active_restrictions', 'Save at least one active restriction before publishing.')
         publication = { version: event.revision + 1, publishedAt: new Date().toISOString(), plan: structuredClone(plan) }

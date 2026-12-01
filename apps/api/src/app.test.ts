@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { createApp } from './app'
 import { PlannerStore } from './store'
-import { emptyPlan, type Plan } from '@map-planner/domain'
+import { anchorFor, clippedGeometry, emptyPlan, regions, roadsFor, type Plan } from '@map-planner/domain'
 let store: PlannerStore
 let app: ReturnType<typeof createApp>
 beforeEach(() => { store = new PlannerStore(':memory:'); app = createApp(store, { sandbox: true }) })
@@ -78,7 +78,6 @@ it('bounds repeated source inspections without accepting arbitrary URLs or makin
   expect(store.list('sandbox')).toEqual([])
 })
 it('rejects forged source geometry without an audit/version write and publishes flat source provenance', async () => {
-  const { anchorFor, clippedGeometry, regions, roadsFor } = await import('@map-planner/domain')
   const road = roadsFor(regions[0]).find(r => r.id.endsWith('-curve'))!
   const reference = anchorFor(regions[0], road, .2, .8)
   const created = store.create('sandbox', randomUUID(), input)
@@ -92,4 +91,59 @@ it('rejects forged source geometry without an audit/version write and publishes 
   const result = await (await request('public/sandbox/closures?format=geojson')).json()
   expect(result.features[0].properties).toMatchObject({ sourceId: 'synthetic-demo-east', startFraction: .2, endFraction: .8, geometryStatus: 'source-bound-synthetic', publicationVersion: 2 })
   expect(result.features[0].properties).not.toHaveProperty('reference')
+})
+
+it('scopes the regional catalogs and bounds name, viewport and exact reference lookups', async () => {
+  const cityRoads = 'regions/fayetteville-city/roads'
+  const countyRoads = 'regions/cumberland-county/roads'
+  const city = await (await request(`${cityRoads}?search=Person+Street`)).json()
+  expect(city.region.regionalRoads).toMatchObject({ count: 13331, edition: '2026' })
+  expect(city.roads[0]).toMatchObject({ streetName: 'Person St', geometry: { type: 'LineString' } })
+
+  const first = await (await request(`${countyRoads}?search=Wade+Stedman+Road`)).json()
+  const second = await (await request(`${countyRoads}?search=Wade+Stedman+Rd&page=2`)).json()
+  expect(first.region.regionalRoads.count).toBe(24046)
+  expect(first).toMatchObject({ roads: expect.any(Array), nextPage: 2, truncated: true })
+  expect(first.roads).toHaveLength(50)
+  expect(second.roads).toHaveLength(2)
+  expect(second.nextPage).toBeNull()
+  expect(new Set([...first.roads, ...second.roads].map(road => road.id)).size).toBe(52)
+  expect(await (await request(`${cityRoads}?search=Wade+Stedman+Rd`)).json()).toMatchObject({ roads: [] })
+  const road = second.roads[0]
+  expect(await (await request(`${countyRoads}?ids=${road.id}`)).json()).toMatchObject({ roads: [road] })
+  expect(await (await request(`${cityRoads}?ids=${road.id}`)).json()).toMatchObject({ roads: [] })
+
+  const viewport = await (await request(`${countyRoads}?bbox=-79.12,34.83,-78.49,35.27`)).json()
+  expect(viewport).toMatchObject({ nextPage: null, truncated: true })
+  expect(viewport.roads).toHaveLength(240)
+  for (const query of ['bbox=-79,,-78,35', 'bbox=-81,34,-78,35', 'search=hay&ids=tiger-123', 'page=2', 'ids=' + Array(33).fill(road.id).join(',')]) {
+    expect((await request(`${countyRoads}?${query}`)).status, query).toBe(400)
+  }
+  expect((await (await request('regions/fayetteville/roads')).json()).roads.length).toBeGreaterThan(175)
+})
+
+it('pins regional restrictions to a region and dataset through save and publication', async () => {
+  const region = regions.find(candidate => candidate.id === 'cumberland-county')!
+  const { roads: [road] } = await (await request('regions/cumberland-county/roads?search=Wade+Stedman+Road')).json()
+  const reference = anchorFor(region, road, .25, .75)
+  const geometry = clippedGeometry(road, reference)
+  const entry = { ...plan.entries[0], label: road.label, referenceId: road.id, reference, geometry }
+  const submit = (eventId: string, restriction: Plan['entries'][number]) => request(
+    `organizations/sandbox/events/${eventId}/plan`, 'PATCH', { expectedRevision: 0, plan: { ...plan, entries: [restriction] } },
+  )
+  const city = store.create('sandbox', randomUUID(), { ...input, regionId: 'fayetteville-city' })
+  expect((await submit(city.id, entry)).status).toBe(400)
+
+  const county = store.create('sandbox', randomUUID(), { ...input, regionId: region.id })
+  expect((await submit(county.id, { ...entry, reference: undefined })).status).toBe(400)
+  expect((await submit(county.id, { ...entry, reference: { ...reference, datasetVersion: 'different-release' } })).status).toBe(400)
+  expect((await submit(county.id, { ...entry, geometry: road.geometry })).status).toBe(400)
+  expect(store.get('sandbox', county.id).revision).toBe(0)
+  expect((await submit(county.id, entry)).status).toBe(200)
+  expect((await request(`organizations/sandbox/events/${county.id}/publish`, 'POST', { expectedRevision: 1 })).status).toBe(200)
+  const feed = await (await request('public/sandbox/closures?format=geojson')).json()
+  expect(feed.features).toEqual([expect.objectContaining({ geometry, properties: expect.objectContaining({
+    sourceId: 'us-census-tiger-roads', datasetVersion: 'tiger-2026-cumberland-v1', featureId: road.id,
+    geometryStatus: 'source-bound-regional-reference', startFraction: .25, endFraction: .75, publicationVersion: 2,
+  }) })])
 })

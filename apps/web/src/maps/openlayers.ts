@@ -10,13 +10,13 @@ import Point from 'ol/geom/Point.js'
 import { fromLonLat, toLonLat } from 'ol/proj.js'
 import { Circle, Fill, Stroke, Style, Text } from 'ol/style.js'
 import { roadsFor } from '@map-planner/domain'
-import { restrictions, type MapAdapter, type MapOptions } from './contract'
+import { referenceFeatures, restrictions, type MapAdapter, type MapOptions } from './contract'
 import 'ol/ol.css'
 
 export function createMap(options: MapOptions): MapAdapter {
   const format = new GeoJSON({ featureProjection: 'EPSG:3857' })
-  const roads = roadsFor(options.region)
-  const reference = new VectorSource({ features: format.readFeatures({ type: 'FeatureCollection', features: roads.map(r => ({ type: 'Feature', id: r.id, geometry: r.geometry, properties: r.streetName ? { streetName: r.streetName } : {} })) }) })
+  let shownRoads = roadsFor(options.region)
+  const reference = new VectorSource({ features: format.readFeatures(referenceFeatures(shownRoads)) })
   const roadStyle = new Style({ stroke: new Stroke({ color: '#9aaeb5', width: 6 }) })
   const labelStyles: Record<string, Style> = {}
   // Labels exist only for real reference streets; synthetic fixtures keep the plain gray style.
@@ -28,7 +28,7 @@ export function createMap(options: MapOptions): MapAdapter {
   const draft = new VectorSource(), handles = new VectorSource<Feature<Point>>()
   const red = new Style({ stroke: new Stroke({ color: '#b83f27', width: 8, lineDash: [12, 6] }), image: new Circle({ radius: 10, fill: new Fill({ color: '#b83f27' }), stroke: new Stroke({ color: '#fff', width: 3 }) }) })
   const map = new Map({ target: options.container, layers: [
-    new VectorLayer({ source: reference, style: referenceStyle, declutter: roads.some(r => !!r.streetName) }),
+    new VectorLayer({ source: reference, style: referenceStyle, declutter: !!options.region.regionalRoads || shownRoads.some(road => !!road.streetName) }),
     new VectorLayer({ source: draft, style: red }),
     new VectorLayer({ source: handles, style: new Style({ image: new Circle({ radius: 12, fill: new Fill({ color: '#153c41' }), stroke: new Stroke({ color: '#fff', width: 3 }) }) }) }),
   ], view: new View({ center: fromLonLat(options.region.center), zoom: 16 }), controls: [] })
@@ -50,12 +50,18 @@ export function createMap(options: MapOptions): MapAdapter {
   let fitted = false, focusedId = ''
   return {
     update(snapshot) {
+      if (snapshot.referenceRoads && shownRoads !== snapshot.referenceRoads) {
+        shownRoads = snapshot.referenceRoads
+        reference.clear()
+        reference.addFeatures(format.readFeatures(referenceFeatures(shownRoads)))
+      }
       canonicalHandles = snapshot.handles
       draft.clear(); draft.addFeatures(format.readFeatures(restrictions(snapshot.plan)))
       const added = snapshot.focusId && snapshot.focusId !== focusedId
         ? draft.getFeatureById(snapshot.focusId)?.getGeometry()
         : null
       if (added) {
+        fitted = true
         focusedId = snapshot.focusId
         map.getView().fit(added.getExtent(), { padding: [28, 28, 28, 28], maxZoom: 16 })
       }
