@@ -38,9 +38,11 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
     await expect(page.locator('.map-figure')).toHaveAttribute('data-map-state', 'ready', { timeout: 20000 })
   }
   await chooseLocation(page, 'Street', 'hay street', 'Hay St')
-  await chooseLocation(page, 'From intersection', 'market square', 'Market Sq')
-  await chooseLocation(page, 'To intersection', 'hale and franklin', 'Franklin St / Hale St')
-  await expect(page.getByText('7 connected blocks selected.')).toBeVisible()
+  await chooseLocation(page, 'From intersection', 'old ray', 'Old St / Ray Ave')
+  await chooseLocation(page, 'To intersection', 'person', 'Continue onto Person St via Market Square')
+  await chooseLocation(page, 'To intersection', 'bow', 'Bow St / Ottis F Jones Pkwy')
+  await page.getByRole('combobox', { name: 'Market Square coverage' }).selectOption({ label: 'Both approaches only' })
+  await expect(page.getByText('4 blocks selected.')).toBeVisible()
   await page.getByRole('button', { name: 'Add restriction' }).click()
   await page.getByLabel('Private access instructions (optional)').fill('PRIVATE PREVIEW SENTINEL')
   await page.reload()
@@ -55,11 +57,23 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
   const snapshot = await published.json()
   expect(snapshot.features).toHaveLength(1)
   expect(snapshot.features[0]).toMatchObject({
-    geometry: { type: 'LineString' },
-    properties: { sourceId: 'fayetteville-fay-streets', featureId: 'span_city-2772-from_city-2766-to_city-2772', geometryStatus: 'source-bound-city-reference' },
+    geometry: { type: 'MultiLineString' },
+    properties: {
+      sourceId: 'fayetteville-fay-streets', featureId: 'corr_market-square_city-2769-from_city-4836-from_approaches',
+      sourceBlockIds: ['city-2770', 'city-2771', 'city-2772', 'city-7894'], geometryStatus: 'source-bound-city-reference',
+    },
   })
-  expect(JSON.stringify(snapshot)).not.toContain('PRIVATE')
   const day = (await (await context.request.get('/api/v1/public/sandbox/closures')).json()).events[0].date as string
+  const dtaGeo = await context.request.get(`/api/v1/public/sandbox/closures?contract=dta&format=geojson&date=${day}`)
+  expect(dtaGeo.status()).toBe(200)
+  const sheets = (await dtaGeo.json()).features
+  expect(sheets).toHaveLength(2)
+  expect(sheets.map((feature: { id: string }) => feature.id)).toEqual([
+    `${snapshot.features[0].id}:part-1`, `${snapshot.features[0].id}:part-2`,
+  ])
+  expect(sheets.map((feature: { geometry: { coordinates: unknown } }) => feature.geometry.coordinates)).toEqual(snapshot.features[0].geometry.coordinates)
+  expect(new Set(sheets.map((feature: { properties: { closure_id: string } }) => feature.properties.closure_id)).size).toBe(1)
+  expect(JSON.stringify(snapshot)).not.toContain('PRIVATE')
   const dayPage = await context.newPage()
   try {
     const draftReads: string[] = []
@@ -68,7 +82,7 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
     })
     await dayPage.goto(`/?view=closures&date=${day}`)
     await expect(dayPage.getByRole('heading', { name: 'Published closures', exact: true })).toBeVisible()
-    await expect(dayPage.getByText('Hay St · Market Sq to Franklin St / Hale St', { exact: true })).toBeVisible()
+    await expect(dayPage.getByText('Hay St at Old St / Ray Ave to Person St at Bow St / Ottis F Jones Pkwy · approaches only', { exact: true })).toBeVisible()
     await expect(dayPage.locator('.map-figure')).toHaveAttribute('data-map-state', 'ready')
     await expect(dayPage.getByText('PRIVATE PREVIEW SENTINEL', { exact: true })).toHaveCount(0)
     expect(draftReads).toEqual([])
@@ -115,6 +129,8 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
   const dta = await dtaResponse.json()
   expect(dta).toMatchObject({ success: true, api_version: 'dta-preview-1', mode: 'synthetic', timezone: 'America/New_York' })
   expect(dta.data.items.map((item: { id: string }) => item.id)).toEqual(rangedBody.days[0].events.map((event: { id: string }) => event.id))
+  expect(dta.data.items[0].entries).toHaveLength(1)
+  expect(dta.data.items[0].entries[0].id).toBe(sheets[0].properties.closure_id)
   expect(JSON.stringify(dta)).not.toContain('PRIVATE')
   const other = await playwright.request.newContext({ baseURL, ignoreHTTPSErrors: !process.env.MAP_PLANNER_PREVIEW_URL })
   try {

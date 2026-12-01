@@ -76,3 +76,8 @@ body{overflow-wrap:anywhere}input,select,textarea,.form-grid>label{min-width:0}l
 .location-search-popup [role="option"]:hover { background: #edf2f4; }
 .location-search-popup [aria-selected="true"] { background: #eaf0f2; outline: 2px solid currentColor; outline-offset: -2px; }
 .location-search-empty { padding: .65rem; }
+
+.destination-picker { min-width: 0; }
+.continuation-preview { margin-top: 1rem; }
+.continuation-preview .map-figure { margin-bottom: .6rem; }
+.continuation-preview p { margin-bottom: 0; }

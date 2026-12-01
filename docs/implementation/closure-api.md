@@ -36,7 +36,7 @@ The hosted preview requires its signed browser workspace session for closure rea
 | `date=YYYY-MM-DD` | JSON with `date` and matching `events`. |
 | `date=YYYY-MM-DD&include=upcoming` | Day JSON plus up to six later dates with published restrictions. Empty future dates are skipped. |
 | `from=YYYY-MM-DD&to=YYYY-MM-DD` | JSON with one entry in `days` for every date in the inclusive range, including empty dates. A query can span up to 31 dates. |
-| `format=geojson` | A GeoJSON FeatureCollection. For a range, each matching restriction appears once and the bounds appear in `metadata`. Use Point, LineString, or null to distinguish mapped and written locations. |
+| `format=geojson` | A GeoJSON FeatureCollection. The native contract returns one feature per restriction, using Point, LineString, MultiLineString, or null. Range bounds appear in `metadata`. |
 | No query parameters | JSON with `date: null` and all current workspace publications. |
 | `contract=dta` | Synthetic DTA-style envelope for Fayetteville and the Eastern demo region. JSON wraps results in `data` and includes upcoming dates on single-date requests. Defaults to today in America/New_York when dates are omitted. GeoJSON reports bounds and publisher in `metadata`. |
 
@@ -45,6 +45,8 @@ Dates use the event's time zone and include overlap from earlier parking restric
 Send either `date` or both range bounds. `include=upcoming` requires a single-date JSON request and is rejected with GeoJSON or `contract=dta`. Invalid queries return 400. Conditional reads can reuse the previous representation when the server responds 304 to a matching `If-None-Match` validator. Match the same workspace and query. An empty successful response means there are no published restrictions for that selection. Treat 5xx responses as an unavailable feed.
 
 A reviewed publication stays fixed while the draft changes. Withdrawal removes it from subsequent reads. The reader does not expose private draft or access notes. The OpenAPI discovery document covers health and publication reads. DTA-generated images, publisher URLs, parking inventory, cross-origin sharing, and broader machine access are tracked separately. [Public compatibility #11](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/11) · [Engineering API #23](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/23)
+
+For a reviewed continuation, `reference.blockIds` in native JSON and `sourceBlockIds` in native GeoJSON identify the ordered City blocks of the source reference. These IDs describe the complete source reference. Use the geometry for the covered limits after trimming a line. Approaches-only and whole-roundabout coverage can use a native MultiLineString. The DTA JSON preview keeps one closure record. DTA GeoJSON emits each component as a LineString with a stable `:part-N` feature ID suffix and the same `closure_id` for grouping.
 
 ## MCP quickstart
 

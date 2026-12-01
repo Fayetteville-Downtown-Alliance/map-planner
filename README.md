@@ -42,7 +42,7 @@ npm run preview:sandbox
 
 ## Implemented foundations
 
-- Downtown Fayetteville reference streets, two synthetic regions, validated local/UTC windows, and Point/LineString/unmapped restrictions.
+- Downtown Fayetteville reference streets, two synthetic regions, validated local/UTC windows, and mapped or written restrictions. A reviewed street continuation can span a name change as one restriction.
 - SQLite persistence, transactional expected-revision saves, audit/version history and idempotent operation receipts.
 - Device draft recovery, conflict comparison and explicit reviewed publication/withdrawal with public-field projection.
 - JSON/GeoJSON snapshot API, ETags, and a limited API discovery document.
