@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fayettevilleReference, fayettevilleRegionId, geometryParts, type Geometry, type Region, type Road } from '@map-planner/domain'
 import { readRegionalRoads } from './api'
-import type { Handles, MapAdapter, MapOptions, MapPlan } from './maps/contract'
+import type { Handles, LimitPoints, MapAdapter, MapOptions, MapPlan } from './maps/contract'
 export type Engine = 'maplibre' | 'geoman' | 'openlayers'
 // Keep import/creation branches separate: Vite's conditional-import preload
 // optimization otherwise preloads MapLibre even for the OpenLayers path.
@@ -26,7 +26,7 @@ function regionalViewport(region: Region, geometry?: Geometry): string {
 
 const emptyReferences: Road[] = []
 
-export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', handles = null, selectionId = '', focusId = '', fullReference, onHandles = () => {} }: {
+export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', handles = null, selectionId = '', focusId = '', fullReference, pickPoints, onPickPosition, onHandles = () => {} }: {
   region: Region
   plan: MapPlan
   engine?: Engine
@@ -35,14 +35,19 @@ export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', 
   selectionId?: string
   focusId?: string
   fullReference?: Road
+  pickPoints?: LimitPoints
+  onPickPosition?: MapOptions['onPickPosition']
   onHandles?: (points: NonNullable<Handles>) => void
 }) {
   const container = useRef<HTMLDivElement>(null), adapter = useRef<MapAdapter | null>(null)
   const real = region.id === fayettevilleRegionId
   const catalog = region.regionalRoads
-  const restrictionsLabel = purpose === 'route-preview' ? 'Selected route preview'
+  const picking = !!onPickPosition
+  const restrictionsLabel = picking ? 'Street limits preview' : purpose === 'route-preview' ? 'Selected route preview'
     : purpose === 'publication' ? 'Published practice restrictions' : 'Draft practice restrictions'
   const callback = useRef(onHandles); callback.current = onHandles
+  const picker = useRef(onPickPosition); picker.current = onPickPosition
+  const streetGuide = picking ? fullReference : undefined
   const mapped = plan.entries.filter(entry => entry.status !== 'cancelled' && entry.geometry)
   const focused = mapped.find(entry => entry.id === (selectionId || focusId)) ?? mapped[0]
   const bbox = catalog ? regionalViewport(region, fullReference?.geometry ?? focused?.geometry) : ''
@@ -64,16 +69,16 @@ export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', 
   const localRoads = matchingWindow?.roads ?? emptyReferences
   const referenceRoads = useMemo(() => {
     if (!catalog) return undefined
-    return fullReference && !localRoads.some(road => road.id === fullReference.id)
+    return fullReference && !picking && !localRoads.some(road => road.id === fullReference.id)
       ? [...localRoads, fullReference] : localRoads
-  }, [catalog, fullReference, localRoads])
-  const snapshot = useRef({ plan, handles, selectionId, focusId, referenceRoads })
-  snapshot.current = { plan, handles, selectionId, focusId: catalog && selectionId ? selectionId : focusId, referenceRoads }
+  }, [catalog, fullReference, localRoads, picking])
+  const snapshot = useRef({ plan, handles, selectionId, focusId, referenceRoads, streetGuide, limitPoints: pickPoints })
+  snapshot.current = { plan, handles, selectionId, focusId: catalog && selectionId ? selectionId : focusId, referenceRoads, streetGuide, limitPoints: pickPoints }
   const [failure, setFailure] = useState(''), [ready, setReady] = useState(false)
   useEffect(() => {
     let disposed = false
     setFailure(''); setReady(false)
-    const fail = () => { if (!disposed) setFailure(purpose === 'route-preview'
+    const fail = () => { if (!disposed) setFailure(picking ? 'Map rendering is unavailable. Use the From and To fields to choose limits.' : purpose === 'route-preview'
       ? 'Map rendering is unavailable. Review the named street limits and coverage below.'
       : purpose === 'publication'
       ? 'Map rendering is unavailable. The written restrictions are available below.'
@@ -83,6 +88,7 @@ export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', 
     const target = container.current
     if (!target) return () => window.clearTimeout(timeout)
     void startMap(engine, { container: target, region, fitRestrictions: purpose === 'publication' || !!catalog,
+      onPickPosition: picking ? (point, tolerance) => picker.current?.(point, tolerance) : undefined,
       onReady: () => { if (!disposed) { window.clearTimeout(timeout); setReady(true); container.current?.setAttribute('data-ready-ms', String(Math.round(performance.now()-start))) } },
       onFailure: fail, onHandles: points => callback.current(points) }, () => !disposed).then(instance => {
       if (!instance) return
@@ -91,8 +97,8 @@ export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', 
       instance.update(snapshot.current)
     }).catch(fail)
     return () => { disposed = true; window.clearTimeout(timeout); adapter.current?.dispose(); adapter.current = null; target.replaceChildren(); target.classList.remove('maplibregl-map') }
-  }, [region.id, engine, purpose])
-  useEffect(() => { adapter.current?.update(snapshot.current) }, [plan, handles, selectionId, focusId, referenceRoads])
+  }, [region.id, engine, purpose, picking])
+  useEffect(() => { adapter.current?.update(snapshot.current) }, [plan, handles, selectionId, focusId, referenceRoads, streetGuide, pickPoints])
   return <figure className="map-figure" data-map-purpose={purpose} data-map-engine={engine} data-map-state={failure ? 'failed' : ready ? 'ready' : 'loading'}>
     <div ref={container} className="map-canvas" role="region" aria-label={`${restrictionsLabel} in ${region.name}`} tabIndex={0} />
     {failure && <p role="status" className="map-fallback">{failure}</p>}
@@ -100,8 +106,8 @@ export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', 
       <p role="status">Nearby reference streets could not load.</p>
       <button type="button" onClick={() => setMapRetry(value => value + 1)}>Retry map streets</button>
     </div>}
-    <figcaption><span className="map-key" aria-hidden="true" /> {restrictionsLabel}. {catalog
-      ? <>Nearby reference streets are provided by <a href={catalog.url} target="_blank" rel="noreferrer">{catalog.attribution}</a> ({catalog.edition}).</>
+    <figcaption><span className={picking && !mapped.length ? 'map-key street-guide-key' : 'map-key'} aria-hidden="true" /> {restrictionsLabel}. {catalog
+      ? <>Street data from <a href={catalog.url} target="_blank" rel="noreferrer">{catalog.attribution}</a>.</>
       : real ? <>Gray lines are real downtown Fayetteville reference streets from the <a href={fayettevilleReference.url} target="_blank" rel="noreferrer">City of Fayetteville ArcGIS Fay_streets layer</a>, a pinned snapshot dated {fayettevilleReference.retrievedOn}.</> : 'Gray lines are fictitious reference streets.'}</figcaption>
   </figure>
 }

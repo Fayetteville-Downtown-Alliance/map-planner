@@ -1,91 +1,157 @@
-import { useEffect, useId, useState } from 'react'
-import type { Region, Road } from '@map-planner/domain'
-import { readRegionalRoads, type RegionalRoadPage } from './api'
+import { useEffect, useState } from 'react'
+import { anchorFor, clippedGeometry, fractionAt, measurementCRS, positionAlongReference, type Region, type Road } from '@map-planner/domain'
+import { readRegionalStreet, searchRegionalStreets, type StreetDetails, type StreetMatch, type StreetStop } from './api'
+import { LocationSearch } from './LocationSearch'
 import { PlanMap } from './PlanMap'
+
+export type StreetLimits = { label: string; startFraction: number; endFraction: number }
+type End = 'start' | 'end'
+const emptyMatches: StreetMatch[] = []
 
 export function RegionalLocationPicker({ region, disabled, onAdd }: {
   region: Region
   disabled: boolean
-  onAdd(road?: Road): void
+  onAdd(road?: Road, limits?: StreetLimits): void
 }) {
-  const choiceName = useId()
-  const searchId = useId()
-  const [type, setType] = useState('segment')
+  const [type, setType] = useState('stretch')
   const [text, setText] = useState('')
-  const [page, setPage] = useState(1)
-  const [retry, setRetry] = useState(0)
-  const [settled, setSettled] = useState<{ key: string; data: RegionalRoadPage | null } | null>(null)
-  const [selected, setSelected] = useState<Road | null>(null)
-  const search = text.trim()
-  const key = JSON.stringify([region.id, search, page, retry])
-  const active = type === 'segment' && search.length >= 2
-  const current = active && settled?.key === key ? settled : null
+  const [searchRetry, setSearchRetry] = useState(0)
+  const [matches, setMatches] = useState<{ key: string; streets: StreetMatch[] | null; hasMore: boolean } | null>(null)
+  const [selected, setSelected] = useState<StreetMatch>()
+  const [detailRetry, setDetailRetry] = useState(0)
+  const [result, setResult] = useState<{ key: string; details: StreetDetails | null }>()
+  const [start, setStart] = useState<StreetStop>()
+  const [end, setEnd] = useState<StreetStop>()
+  const [mapEnd, setMapEnd] = useState<End | null>('start')
+  const [mapHint, setMapHint] = useState('')
 
+  const query = text.trim()
+  const searchKey = JSON.stringify([region.id, query, searchRetry])
+  const search = matches?.key === searchKey ? matches.streets : undefined
+  const searchEnabled = type === 'stretch' && !selected && query.length >= 2
   useEffect(() => {
-    if (!active) return
+    if (!searchEnabled) return
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
-      void readRegionalRoads(region.id, { search, page: String(page) }, controller.signal).then(data => {
-        if (!controller.signal.aborted) setSettled({ key, data })
+      void searchRegionalStreets(region.id, query, controller.signal).then(({ streets, nextPage }) => {
+        if (!controller.signal.aborted) setMatches({ key: searchKey, streets, hasMore: nextPage !== null })
       }).catch(() => {
-        if (!controller.signal.aborted) setSettled({ key, data: null })
+        if (!controller.signal.aborted) setMatches({ key: searchKey, streets: null, hasMore: false })
       })
-    }, 220)
+    }, 180)
     return () => { window.clearTimeout(timer); controller.abort() }
-  }, [active, key, page, region.id, search])
+  }, [query, region.id, searchEnabled, searchKey])
 
-  function changePage(next: number) {
-    setSelected(null)
-    setPage(next)
+  const streetId = selected?.id
+  const detailKey = JSON.stringify([region.id, streetId, detailRetry])
+  const details = result?.key === detailKey ? result.details : undefined
+  useEffect(() => {
+    if (type !== 'stretch' || !streetId) return
+    const controller = new AbortController()
+    void readRegionalStreet(region.id, streetId, controller.signal).then(details => {
+      if (!controller.signal.aborted) setResult({ key: detailKey, details })
+    }).catch(() => {
+      if (!controller.signal.aborted) setResult({ key: detailKey, details: null })
+    })
+    return () => controller.abort()
+  }, [detailKey, region.id, streetId, type])
+
+  const road = details?.road
+  const stops = details?.stops ?? []
+  const crs = measurementCRS(region)
+  const limitError = !!start && !!end && Math.abs(start.fraction - end.fraction) < .000001
+  const limits = start && end && !limitError
+    ? { startFraction: Math.min(start.fraction, end.fraction), endFraction: Math.max(start.fraction, end.fraction) }
+    : undefined
+  const geometry = road && limits ? clippedGeometry(road, anchorFor(region, road, limits.startFraction, limits.endFraction)) : undefined
+  const options = selected ? [selected] : search ?? emptyMatches
+
+  function resetLimits() {
+    setStart(undefined)
+    setEnd(undefined)
+    setMapEnd('start')
+    setMapHint('')
   }
+
+  function setLimit(which: End, value?: StreetStop) {
+    if (which === 'start') setStart(value)
+    else setEnd(value)
+    const other = which === 'start' ? end : start
+    setMapEnd(value ? (other ? null : which === 'start' ? 'end' : 'start') : which)
+    setMapHint('')
+  }
+
+  function pickMapPosition(point: [number, number], toleranceMetres: number) {
+    if (!road || !mapEnd || disabled) return
+    const projected = fractionAt(road, crs, point)
+    if (projected.distanceMetres > toleranceMetres) {
+      setMapHint('Tap closer to the highlighted street, or choose a limit above.')
+      return
+    }
+    setLimit(mapEnd, {
+      id: 'on-map', label: 'Map point', fraction: projected.fraction,
+      coordinate: positionAlongReference(road, crs, projected.fraction),
+    })
+  }
+
+  const limitOptions = (current?: StreetStop) => current?.id === 'on-map' ? [...stops, current] : stops
+  const namedLimit = (stop: StreetStop) => stop.id === 'on-map' ? 'a map point' : stop.label
 
   return <div className="restriction-picker">
     <div className="picker-grid">
       <label>Location type
-        <select value={type} disabled={disabled} onChange={event => { setSelected(null); setType(event.target.value) }}>
-          <option value="segment">Street segment</option>
+        <select value={type} disabled={disabled} onChange={event => { setType(event.target.value); setSelected(undefined); setText(''); resetLimits() }}>
+          <option value="stretch">Street stretch</option>
           <option value="written">Written location</option>
         </select>
       </label>
-      {type === 'segment' && <div>
-        <label htmlFor={searchId}>Search streets</label>
-        <input id={searchId} type="search" value={text} maxLength={100} autoComplete="off" spellCheck={false}
-          placeholder="Enter a street name" disabled={disabled}
-          onChange={event => { setText(event.target.value); changePage(1) }} />
-      </div>}
+      {type === 'stretch' && <LocationSearch label="Search streets" placeholder="Enter a street name" options={options}
+        value={selected?.id ?? ''} disabled={disabled} onQueryChange={setText}
+        status={query.length < 2 ? 'Enter at least two characters.' : search === undefined ? 'Searching streets…'
+          : search === null ? null : 'No matching streets. Try another name.'}
+        onChange={id => { setSelected(options.find(option => option.id === id)); resetLimits() }} />}
     </div>
-    {type === 'segment' && <>
-      {!active && <p className="hint">Enter at least two characters to search in {region.name}.</p>}
-      {active && !current && <p className="hint" role="status">Searching streets…</p>}
-      {current && !current.data && <div className="actions">
-        <p role="alert">Street search is temporarily unavailable. Retry or choose a written location.</p>
-        <button type="button" disabled={disabled} onClick={() => setRetry(value => value + 1)}>Retry street search</button>
-      </div>}
-      {current?.data && <>
-        {current.data.roads.length ? <fieldset className="segment-results" disabled={disabled}>
-          <legend>Choose the affected segment</legend>
-          {current.data.roads.map(road => <label key={road.id} className="segment-choice">
-            <input type="radio" name={choiceName} checked={selected?.id === road.id} onChange={() => setSelected(road)} />
-            {road.label}
-          </label>)}
-        </fieldset> : <p className="hint" role="status">No matching streets. Try another name or choose a written location.</p>}
-        {(page > 1 || current.data.nextPage !== null) && <div className="actions" aria-label="Street search pages">
-          <button type="button" disabled={disabled || page === 1} onClick={() => changePage(page - 1)}>Previous street matches</button>
-          {current.data.nextPage !== null && <button type="button" disabled={disabled}
-            onClick={() => { if (current.data?.nextPage) changePage(current.data.nextPage) }}>Next street matches</button>}
-          <span className="hint">Page {page}</span>
-        </div>}
-      </>}
-      {selected && <div className="continuation-preview">
-        <PlanMap region={region} purpose="route-preview" engine="openlayers" focusId={selected.id}
-          plan={{ entries: [{ id: selected.id, geometry: selected.geometry, status: 'planned' }] }} />
-        <p>{selected.label}</p>
-      </div>}
+    {searchEnabled && search && matches?.hasMore && <p className="hint">Enter more of the street name to narrow these matches.</p>}
+    {type === 'stretch' && searchEnabled && search === null && <p className="hint" role="alert">
+      Street search is temporarily unavailable. <button type="button" disabled={disabled} onClick={() => setSearchRetry(value => value + 1)}>Retry street search</button>
+    </p>}
+    {type === 'stretch' && selected && details === undefined && <p className="hint" role="status">Loading street limits…</p>}
+    {type === 'stretch' && selected && details === null && <p className="hint" role="alert">
+      Street limits could not load. <button type="button" disabled={disabled} onClick={() => setDetailRetry(value => value + 1)}>Retry street limits</button>
+    </p>}
+    {type === 'stretch' && road && <>
+      <div className="picker-grid street-limits">
+        <LocationSearch label="From" placeholder="Cross street or map point" options={limitOptions(start)} value={start?.id ?? ''}
+          disabled={disabled} onChange={id => setLimit('start', limitOptions(start).find(stop => stop.id === id))} />
+        <LocationSearch label="To" placeholder="Cross street or map point" options={limitOptions(end)} value={end?.id ?? ''}
+          disabled={disabled} onChange={id => setLimit('end', limitOptions(end).find(stop => stop.id === id))} />
+      </div>
+      <div className="continuation-preview">
+        <div className="actions">
+          <button type="button" aria-pressed={mapEnd === 'start'} disabled={disabled} onClick={() => { setMapEnd('start'); setMapHint('') }}>Set start on map</button>
+          <button type="button" aria-pressed={mapEnd === 'end'} disabled={disabled} onClick={() => { setMapEnd('end'); setMapHint('') }}>Set end on map</button>
+          <button type="button" disabled={disabled} onClick={() => {
+            setStart(stops[0])
+            setEnd(stops.at(-1))
+            setMapEnd(null)
+            setMapHint('')
+          }}>Use full stretch</button>
+        </div>
+        <p className="hint" role="status">{mapHint || (mapEnd ? `Click or tap the highlighted street to set the ${mapEnd}.` : 'Review the highlighted stretch before adding it.')}</p>
+        <PlanMap region={region} purpose="route-preview" engine="openlayers" fullReference={road}
+          pickPoints={[start?.coordinate, end?.coordinate]} onPickPosition={pickMapPosition}
+          plan={{ entries: geometry ? [{ id: road.id, geometry, status: 'planned' }] : [] }} />
+      </div>
+      {limitError && <p className="hint" role="status">Choose two different points on the street.</p>}
     </>}
     <div className="picker-actions">
-      <button type="button" disabled={disabled || (type === 'segment' && !selected)} onClick={() => {
-        onAdd(selected ?? undefined)
-        setSelected(null)
+      <button type="button" disabled={disabled || (type === 'stretch' && (!road || !limits))} onClick={() => {
+        if (type === 'written') onAdd()
+        else if (road && start && end && limits) {
+          const label = `${road.streetName} from ${namedLimit(start)} to ${namedLimit(end)}`
+          onAdd(road, { ...limits, label: label.length <= 160 ? label : road.label })
+          resetLimits()
+        }
       }}>Add restriction</button>
       {type === 'written' && <p className="hint">Describe the limits in the restriction. It will appear in the list.</p>}
     </div>

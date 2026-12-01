@@ -6,7 +6,8 @@ import { ReferenceError, eventInputSchema, regions, roadsFor } from '@map-planne
 import { inspectLayer, referenceSources } from '@map-planner/gis'
 import { PlannerStore, StoreError } from './planner-store'
 import { closureQuerySchema, closureSnapshotResponse, readPublishedClosures } from './closure-reader'
-import { queryRegionalRoads } from './regional-roads'
+import { findStreetDetails, queryRegionalRoads } from './regional-roads'
+import { searchStreets } from './regional-streets'
 import { publicDtaClosureResponse } from './public-dta-closures'
 
 const operationIdSchema = z.string().uuid()
@@ -78,6 +79,17 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
       ? 'City of Fayetteville ArcGIS street reference, pinned to the October 11, 2026 DTA snapshot.'
       : 'Original synthetic reference geometry.'
     return c.json({ region, roads: roadsFor(region), source })
+  })
+  app.get('/api/v1/regions/:region/streets', c => {
+    const region = regions.find(candidate => candidate.id === c.req.param('region') && candidate.regionalRoads)
+    if (!region) return c.json({ error: { code: 'not_found', message: 'Street search is unavailable in this region.' } }, 404)
+    return c.json(searchStreets(region, c.req.query()))
+  })
+  app.get('/api/v1/regions/:region/streets/:street', c => {
+    const region = regions.find(candidate => candidate.id === c.req.param('region') && candidate.regionalRoads)
+    const details = region && findStreetDetails(region, c.req.param('street'))
+    if (!details) return c.json({ error: { code: 'not_found', message: 'This street is unavailable in the selected region.' } }, 404)
+    return c.json(details)
   })
   app.get('/api/v1/public/:org/closures', c => {
     if (c.req.param('org') !== 'sandbox') return c.json({ error: { code: 'not_found', message: 'Unknown public workspace.' } }, 404)

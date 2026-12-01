@@ -19,6 +19,16 @@ export type RegionalRoadPage = { roads: Road[]; nextPage: number | null }
 export function readRegionalRoads(regionId: string, query: Record<string, string>, signal?: AbortSignal) {
   return read<RegionalRoadPage>(`/api/v1/regions/${encodeURIComponent(regionId)}/roads?${new URLSearchParams(query)}`, signal)
 }
+export type StreetMatch = { id: string; name: string; label: string }
+export type StreetStop = { id: string; label: string; coordinate: [number, number]; fraction: number }
+export type StreetDetails = { road: Road; stops: StreetStop[] }
+function streetPath(regionId: string) { return `/api/v1/regions/${encodeURIComponent(regionId)}/streets` }
+export function searchRegionalStreets(regionId: string, search: string, signal: AbortSignal) {
+  return read<{ streets: StreetMatch[]; nextPage: number | null }>(`${streetPath(regionId)}?${new URLSearchParams({ search })}`, signal)
+}
+export function readRegionalStreet(regionId: string, streetId: string, signal: AbortSignal) {
+  return read<StreetDetails>(`${streetPath(regionId)}/${encodeURIComponent(streetId)}`, signal)
+}
 export type PendingCommand = { id: string; path: string; method: string; body: unknown }
 const recordSchema = eventInputSchema.extend({ id: z.string().uuid(), organizationId: z.literal('sandbox'), revision: z.number().int().nonnegative(), plan: planSchema, publication: z.object({ version: z.number().int().nonnegative(), publishedAt: z.string(), plan: planSchema }).nullable() }).strict()
 function acceptedRecord(value: unknown): EventRecord {

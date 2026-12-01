@@ -1,4 +1,5 @@
 const abbreviations = new Map([
+  ['hwy', 'highway'], ['bus', 'business'],
   ['st', 'street'], ['ave', 'avenue'], ['blvd', 'boulevard'], ['rd', 'road'],
   ['sq', 'square'], ['ln', 'lane'], ['dr', 'drive'], ['pl', 'place'],
   ['ct', 'court'], ['pkwy', 'parkway'], ['n', 'north'], ['s', 'south'], ['e', 'east'], ['w', 'west'],

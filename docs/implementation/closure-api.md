@@ -50,6 +50,8 @@ For a reviewed continuation, `reference.blockIds` in native JSON and `sourceBloc
 
 ## Street reference lookup
 
+`GET /api/v1/regions/{region}/streets?search=Harlow` returns up to 25 named stretches per page. Pass `page` when the response includes `nextPage`. Results match published feature names including route aliases. `GET /api/v1/regions/{region}/streets/{streetId}` returns the canonical line and its named limits, with coordinates and fractions along the stored orientation. Resolve a previously saved ID with the exact lookup below. Native publication exposes `reference.edgeIds` in JSON and `sourceEdgeIds` in GeoJSON for these stretches. The fractions and feature geometry give the exact covered limits.
+
 `GET /api/v1/regions/{region}/roads` supports bounded lookups for `fayetteville-city` and `cumberland-county`. The hosted endpoint uses the browser's preview session.
 
 ```sh
