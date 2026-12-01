@@ -16,7 +16,7 @@ export function RegionalLocationPicker({ region, disabled, onAdd }: {
   const [type, setType] = useState('stretch')
   const [text, setText] = useState('')
   const [searchRetry, setSearchRetry] = useState(0)
-  const [matches, setMatches] = useState<{ key: string; streets: StreetMatch[] | null } | null>(null)
+  const [matches, setMatches] = useState<{ key: string; streets: StreetMatch[] | null; hasMore: boolean } | null>(null)
   const [selected, setSelected] = useState<StreetMatch>()
   const [detailRetry, setDetailRetry] = useState(0)
   const [result, setResult] = useState<{ key: string; details: StreetDetails | null }>()
@@ -33,10 +33,10 @@ export function RegionalLocationPicker({ region, disabled, onAdd }: {
     if (!searchEnabled) return
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
-      void searchRegionalStreets(region.id, query, controller.signal).then(({ streets }) => {
-        if (!controller.signal.aborted) setMatches({ key: searchKey, streets })
+      void searchRegionalStreets(region.id, query, controller.signal).then(({ streets, nextPage }) => {
+        if (!controller.signal.aborted) setMatches({ key: searchKey, streets, hasMore: nextPage !== null })
       }).catch(() => {
-        if (!controller.signal.aborted) setMatches({ key: searchKey, streets: null })
+        if (!controller.signal.aborted) setMatches({ key: searchKey, streets: null, hasMore: false })
       })
     }, 180)
     return () => { window.clearTimeout(timer); controller.abort() }
@@ -111,6 +111,7 @@ export function RegionalLocationPicker({ region, disabled, onAdd }: {
           : search === null ? null : 'No matching streets. Try another name.'}
         onChange={id => { setSelected(options.find(option => option.id === id)); resetLimits() }} />}
     </div>
+    {searchEnabled && search && matches?.hasMore && <p className="hint">Enter more of the street name to narrow these matches.</p>}
     {type === 'stretch' && searchEnabled && search === null && <p className="hint" role="alert">
       Street search is temporarily unavailable. <button type="button" disabled={disabled} onClick={() => setSearchRetry(value => value + 1)}>Retry street search</button>
     </p>}

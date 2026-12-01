@@ -24,7 +24,7 @@ function measured(road: Road, crs: string) {
 export function fractionsAlongReference(road: Road, crs: string) {
   const { lengths, total } = measured(road, crs)
   let walked = 0
-  return [0, ...lengths.map(length => (walked += length) / total)]
+  return [0, ...lengths.slice(0, -1).map(length => (walked += length) / total), 1]
 }
 function measuredPosition({ points, lengths, total }: ReturnType<typeof measured>, crs: string, fraction: number): [number, number] {
   let remaining = fraction * total
