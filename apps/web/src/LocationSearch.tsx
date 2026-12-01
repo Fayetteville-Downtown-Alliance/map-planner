@@ -20,13 +20,15 @@ function matchingLocations(options: LocationOption[], query: string) {
   return [...exact, ...prefix, ...partial]
 }
 
-export function LocationSearch({ label, placeholder, options, value, disabled, onChange }: {
+export function LocationSearch({ label, placeholder, options, value, disabled, onChange, onQueryChange, status }: {
   label: string
   placeholder: string
   options: LocationOption[]
   value: string
   disabled: boolean
   onChange(id: string): void
+  onQueryChange?(query: string): void
+  status?: string | null
 }) {
   const id = useId()
   const activeOption = useRef<HTMLLIElement>(null)
@@ -34,10 +36,10 @@ export function LocationSearch({ label, placeholder, options, value, disabled, o
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
   const selected = options.find(option => option.id === value)
-  const matches = matchingLocations(options, query)
+  const matches = onQueryChange ? options : matchingLocations(options, query)
   const searching = !disabled && open
   const showOptions = searching && matches.length > 0
-  const unconfirmed = !disabled && !open && !selected && query.trim() !== ''
+  const unconfirmed = !onQueryChange && !disabled && !open && !selected && query.trim() !== ''
 
   useEffect(() => {
     if (showOptions && active >= 0) activeOption.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
@@ -51,6 +53,7 @@ export function LocationSearch({ label, placeholder, options, value, disabled, o
   function choose(option: LocationOption) {
     if (option.id !== value) onChange(option.id)
     setQuery('')
+    onQueryChange?.('')
     close()
   }
 
@@ -58,7 +61,7 @@ export function LocationSearch({ label, placeholder, options, value, disabled, o
     <label htmlFor={id}>{label}</label>
     <input
       id={id} type="text" role="combobox" value={selected?.label ?? query} placeholder={placeholder}
-      disabled={disabled} autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={160}
+      disabled={disabled} autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={onQueryChange ? 100 : 160}
       aria-autocomplete="list" aria-expanded={showOptions}
       aria-controls={showOptions ? `${id}-matches` : undefined}
       aria-activedescendant={showOptions && matches[active] ? `${id}-option-${active}` : undefined}
@@ -73,6 +76,7 @@ export function LocationSearch({ label, placeholder, options, value, disabled, o
       onChange={event => {
         setQuery(event.target.value)
         if (value) onChange('')
+        onQueryChange?.(event.target.value)
         setActive(-1)
         setOpen(true)
       }}
@@ -113,7 +117,7 @@ export function LocationSearch({ label, placeholder, options, value, disabled, o
         {option.label}
       </li>)}
     </ul>}
-    {searching && !matches.length && <p className="location-search-popup location-search-empty" role="status">No matches. Try a shorter name.</p>}
+    {searching && !matches.length && status !== null && <p className="location-search-popup location-search-empty" role="status">{status ?? 'No matches. Try a shorter name.'}</p>}
     {unconfirmed && <p id={`${id}-hint`} className="hint">Choose a match to use this location.</p>}
   </div>
 }

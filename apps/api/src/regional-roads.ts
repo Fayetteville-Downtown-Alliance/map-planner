@@ -1,6 +1,7 @@
 import { referenceRoadFor, streetSearchTerms, type Region, type Road, type RoadBounds } from '@map-planner/domain'
 import { z } from 'zod'
 import input from './data/cumberland-roads.json'
+import { streetDetails, streetReference } from './regional-streets'
 
 type Coordinates = [number, number][]
 type SourceRow = [id: string, name: string, coordinates: Coordinates]
@@ -50,7 +51,15 @@ function catalog(regionId: string) {
 }
 
 export function findRoadReference(region: Region, id: string) {
-  return region.regionalRoads ? catalog(region.id).get(id)?.road : referenceRoadFor(region, id)
+  if (!region.regionalRoads) return referenceRoadFor(region, id)
+  const index = catalog(region.id)
+  const lookup = (edge: string) => index.get(edge)?.road
+  return lookup(id) ?? (id.startsWith('street1-') ? streetReference(region, id, lookup) : undefined)
+}
+
+export function findStreetDetails(region: Region, id: string) {
+  const index = catalog(region.id)
+  return streetDetails(region, id, edge => index.get(edge)?.road)
 }
 
 const viewport = z.string().min(1).max(100).transform((value, ctx): RoadBounds => {
@@ -82,8 +91,8 @@ export function queryRegionalRoads(region: Region, query: unknown) {
   const { search, page = 1, bbox, ids } = roadQuery.parse(query)
   const index = catalog(region.id)
   if (ids) return { roads: [...new Set(ids)].flatMap(id => {
-    const found = index.get(id)
-    return found ? [found.road] : []
+    const found = findRoadReference(region, id)
+    return found ? [found] : []
   }), nextPage: null, truncated: false }
   if (search) {
     const terms = streetSearchTerms(search)

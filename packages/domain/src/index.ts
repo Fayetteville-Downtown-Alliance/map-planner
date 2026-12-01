@@ -37,6 +37,7 @@ export const referenceAnchorSchema = z.object({
   measurementCRS: z.enum(['EPSG:2264', 'EPSG:32610']),
   startFraction: z.number().min(0).max(1), endFraction: z.number().min(0).max(1),
   blockIds: z.array(identifier).min(2).max(32).optional(),
+  edgeIds: z.array(identifier).min(1).max(256).optional(),
 }).strict()
 export const restrictionSchema = z.object({
   id: identifier, label: z.string().trim().min(2).max(160),
@@ -78,7 +79,7 @@ export const regions: Region[] = [
   { id: 'cumberland-county', name: 'Cumberland County, NC', timeZone: 'America/New_York', center: [-78.85, 35.01],
     referenceVersion: 'tiger-2026-cumberland-v1', regionalRoads: regionalRoadMetadata('cumberland-county') },
 ]
-export type Road = { id: string; label: string; geometry: NonNullable<Geometry>; streetName?: string; blockIds?: string[] }
+export type Road = { id: string; label: string; geometry: NonNullable<Geometry>; streetName?: string; blockIds?: string[]; edgeIds?: string[] }
 const line = (coordinates: number[][]) => ({ type: 'LineString' as const, coordinates: coordinates as [number, number][] })
 /** Real City street blocks (lines) and intersections (points), exact source coordinates. */
 const fayettevilleRoads: Road[] = [
@@ -143,6 +144,9 @@ export function validateReference(item: Restriction, region: Region, lookup = re
   }
   if (JSON.stringify(item.reference?.blockIds) !== JSON.stringify(expectedAnchor.blockIds)) {
     throw new ReferenceError('Source blocks do not match the reviewed route. Select the route again before saving.')
+  }
+  if (JSON.stringify(item.reference?.edgeIds) !== JSON.stringify(expectedAnchor.edgeIds)) {
+    throw new ReferenceError('Source edges do not match this street. Select the street again before saving.')
   }
   if (road.geometry.type === 'MultiLineString' && item.direction !== 'both') {
     throw new ReferenceError('Choose both directions for a restriction covering multiple road sections.')
@@ -217,6 +221,7 @@ export function geoJSON(events: PublicEvent[]) {
         : entry.referenceId ? (isCityRegion(event.regionId) ? 'legacy-whole-city-reference' : 'legacy-whole-synthetic') : geometry ? 'unverified' : 'unmapped',
       sourceId: entry.reference?.sourceId ?? null, datasetVersion: entry.reference?.datasetVersion ?? null,
       featureId: entry.reference?.featureId ?? null, ...(entry.reference?.blockIds ? { sourceBlockIds: entry.reference.blockIds } : {}), measurementCRS: entry.reference?.measurementCRS ?? null,
+      ...(entry.reference?.edgeIds ? { sourceEdgeIds: entry.reference.edgeIds } : {}),
       startFraction: entry.reference?.startFraction ?? null, endFraction: entry.reference?.endFraction ?? null,
       eventId: event.id, eventTitle: event.title, timeZone: event.timeZone, publicationVersion: event.publicationVersion },
   }))) }

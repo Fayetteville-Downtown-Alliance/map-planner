@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { chooseLocation, locationField } from './support/location-search'
 
 const events = '/api/v1/organizations/sandbox/events'
 
@@ -10,8 +11,8 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-test('county roads search, page, preview, save, and reload full source segments', async ({ page, request }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
+test('county street search previews and reloads a source-bound stretch', async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 780 })
   await page.goto('/')
   await page.getByText('Create an event', { exact: true }).click()
   await page.getByLabel('Event title').fill('Cumberland County road test')
@@ -23,23 +24,21 @@ test('county roads search, page, preview, save, and reload full source segments'
   await expect(sourceMap).toHaveAttribute('data-map-state', 'ready')
   await expect(sourceMap.getByRole('link', { name: /2026 TIGER\/Line/ })).toBeVisible()
 
-  const search = page.getByRole('searchbox', { name: 'Search streets' })
+  const search = locationField(page, 'Search streets')
   const add = page.getByRole('button', { name: 'Add restriction', exact: true })
   await expect(add).toBeDisabled()
   await search.fill('Wade Stedman')
-  await page.getByRole('button', { name: 'Next street matches' }).click()
-  await expect(page.getByText('Page 2', { exact: true })).toBeVisible()
-  const matches = page.getByRole('group', { name: 'Choose the affected segment' })
-  const road = matches.getByRole('radio', { name: /Wade Stedman Rd/ }).first()
-  const label = await road.evaluate(input => (input as HTMLInputElement).labels?.[0]?.textContent?.trim() ?? '')
-  expect(label).toMatch(/Wade Stedman Rd/)
-  await road.check()
+  const matches = page.getByRole('listbox', { name: 'Search streets matches' })
+  await matches.getByRole('option', { name: /Wade Stedman Rd/ }).first().click()
+  await expect(add).toBeDisabled()
+  await page.getByRole('button', { name: 'Use full stretch' }).click()
   await expect(add).toBeEnabled()
   const routeMap = page.locator('[data-map-purpose=route-preview]')
   await expect(routeMap).toHaveAttribute('data-map-state', 'ready')
-  await expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await add.click()
-  await expect(page.getByLabel('Location description')).toHaveValue(label)
+  await expect(page.getByLabel('Location description')).toHaveValue(/^Wade Stedman Rd from /)
+  const label = await page.getByLabel('Location description').inputValue()
   const limits = page.getByLabel('Edit reference limits')
   const savedOption = limits.getByRole('option', { name: label })
   await expect(savedOption).toHaveCount(1)
@@ -57,6 +56,7 @@ test('county roads search, page, preview, save, and reload full source segments'
     featureId: mapped.referenceId, measurementCRS: 'EPSG:2264', startFraction: .2, endFraction: .8,
   })
   expect(mapped.geometry.type).toBe('LineString')
+  expect(mapped.reference.edgeIds.length).toBeGreaterThan(1)
 
   const rehydrated = page.waitForResponse(response => {
     const url = new URL(response.url())
@@ -81,7 +81,7 @@ test('city street search retries and stays within city coverage', async ({ page,
   expect(created.status()).toBe(201)
   const event = await created.json()
   let requests = 0
-  await page.route('**/regions/fayetteville-city/roads?**', async route => {
+  await page.route('**/regions/fayetteville-city/streets?**', async route => {
     if (new URL(route.request().url()).searchParams.has('search') && ++requests === 1) {
       await route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Temporary test failure' } } })
     } else {
@@ -89,11 +89,75 @@ test('city street search retries and stays within city coverage', async ({ page,
     }
   })
   await page.goto(`/?event=${event.id}`)
-  const search = page.getByRole('searchbox', { name: 'Search streets' })
+  const search = locationField(page, 'Search streets')
   await search.fill('Wade Stedman')
-  await expect(page.getByRole('alert')).toHaveText('Street search is temporarily unavailable. Retry or choose a written location.')
+  await expect(page.getByRole('alert')).toContainText('Street search is temporarily unavailable.')
   await page.getByRole('button', { name: 'Retry street search' }).click()
-  await expect(page.getByText('No matching streets. Try another name or choose a written location.')).toBeVisible()
-  await search.fill('Hay St')
-  await expect(page.getByRole('radio', { name: /^Hay St · near/ }).first()).toBeVisible()
+  await search.focus()
+  await expect(page.getByText('No matching streets. Try another name.')).toBeVisible()
+  await chooseLocation(page, 'Search streets', 'Levenhall', 'Levenhall Dr')
+  await locationField(page, 'From').fill('Murray Hill')
+  const matches = page.getByRole('listbox', { name: 'From matches' })
+  await expect(matches.getByRole('option')).toHaveCount(2)
+  await matches.getByRole('option', { name: 'Murray Hill Rd (east junction)' }).click()
+  await chooseLocation(page, 'To', 'dead end', 'Dead end')
+  await page.getByRole('button', { name: 'Add restriction' }).click()
+  await expect(page.getByLabel('Location description')).toHaveValue('Levenhall Dr from Murray Hill Rd (east junction) to Dead end')
+})
+
+test('Harlow Drive is one search result and supports two map limits', async ({ page, request }, testInfo) => {
+  const created = await request.post(events, {
+    headers: { 'X-Map-Planner-Sandbox': '1', 'Idempotency-Key': crypto.randomUUID() },
+    data: { title: 'Harlow Drive map limits test', date: '2026-11-20', regionId: 'fayetteville-city' },
+  })
+  expect(created.status()).toBe(201)
+  const event = await created.json()
+  await page.goto(`/?event=${event.id}`)
+  const street = locationField(page, 'Search streets')
+  await street.fill('Harlow')
+  const matches = page.getByRole('listbox', { name: 'Search streets matches' })
+  await expect(matches.getByRole('option')).toHaveCount(1)
+  await street.press('ArrowDown')
+  await street.press('Enter')
+  await expect(street).toHaveValue('Harlow Dr')
+  const map = page.locator('[data-map-purpose="route-preview"]')
+  await expect(map).toHaveAttribute('data-map-state', 'ready')
+  const target = map.getByRole('region')
+  await target.scrollIntoViewIfNeeded()
+  const points = await target.locator('canvas').evaluateAll(canvases => {
+    // Find two actual rendered points along the blue street guide.
+    for (const element of canvases) {
+      const canvas = element as HTMLCanvasElement
+      const pixels = canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data
+      if (!pixels) continue
+      const bounds = canvas.getBoundingClientRect()
+      const columnPoints: { x: number; y: number }[] = []
+      for (let x = 0; x < canvas.width; x += 2) {
+        for (let y = 0; y < canvas.height; y += 2) {
+          const offset = (y * canvas.width + x) * 4
+          if (pixels[offset] === 40 && pixels[offset + 1] === 97 && pixels[offset + 2] === 140 && pixels[offset + 3] > 240) {
+            columnPoints.push({ x: bounds.left + x * bounds.width / canvas.width, y: bounds.top + y * bounds.height / canvas.height })
+            break
+          }
+        }
+      }
+      if (columnPoints.length > 20) return [.25, .75].map(fraction => columnPoints[Math.floor(fraction * columnPoints.length)])
+    }
+    return []
+  })
+  expect(points).toHaveLength(2)
+  for (const [index, { x, y }] of points.entries()) {
+    if (testInfo.project.use.hasTouch) await page.touchscreen.tap(x, y)
+    else await page.mouse.click(x, y)
+    await expect(locationField(page, index === 0 ? 'From' : 'To')).toHaveValue('Map point')
+  }
+  await page.getByRole('button', { name: 'Add restriction' }).click()
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click()
+  await expect(page.getByText('Draft saved. The published version has not changed.')).toBeVisible()
+  const saved = await (await request.get(`${events}/${event.id}`)).json()
+  const reference = saved.plan.entries[0].reference
+  expect(reference.edgeIds).toHaveLength(6)
+  expect(reference.startFraction).toBeGreaterThan(0)
+  expect(reference.endFraction).toBeLessThan(1)
+  expect(reference.endFraction).toBeGreaterThan(reference.startFraction)
 })

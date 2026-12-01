@@ -10,8 +10,9 @@ Pass --check to compare a fresh build with the checked-in artifacts.
 """
 
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 from hashlib import file_digest
+from io import BytesIO
 import json
 from math import ceil, floor
 from pathlib import Path
@@ -36,6 +37,10 @@ DECIMALS = 7
 MOTOR_ROAD_CLASSES = frozenset({'S1100', 'S1200', 'S1400', 'S1630', 'S1640'})
 CITY = 'fayetteville-city'
 COUNTY = 'cumberland-county'
+FEATURE_NAMES = (
+    'FEATNAMES/tl_2026_37051_featnames.zip',
+    '59370a435044cc67bc48e14f4d9647a8c6177a282998bd8abfd6c2ff3a8dd601',
+)
 
 ARCHIVES = {
     'countyBoundary': (
@@ -239,6 +244,140 @@ def build_catalog(cache):
     return catalog, metadata
 
 
+def street_chains(members, ends):
+    adjacent = defaultdict(list)
+    for edge_id in sorted(members):
+        start, end = ends[edge_id]
+        adjacent[start].append(edge_id)
+        adjacent[end].append(-edge_id)
+    remaining = set(members)
+
+    def walk(start, edge):
+        chain, nodes = [], [start]
+        while abs(edge) in remaining:
+            remaining.remove(abs(edge))
+            chain.append(edge)
+            end = ends[abs(edge)][1 if edge > 0 else 0]
+            nodes.append(end)
+            candidates = [other for other in adjacent[end] if abs(other) in remaining]
+            if end == start or len(adjacent[end]) != 2 or len(candidates) != 1:
+                break
+            edge = candidates[0]
+        if nodes[0] == nodes[-1] and len(chain) > 1:
+            # Offer each arc explicitly. One pair of points cannot identify a loop path.
+            split = len(chain) // 2
+            yield chain[:split], nodes[:split + 1]
+            yield chain[split:], nodes[split:]
+        else:
+            yield chain, nodes
+
+    for node in sorted(adjacent):
+        if len(adjacent[node]) != 2:
+            for edge_id in adjacent[node]:
+                if abs(edge_id) in remaining:
+                    yield from walk(node, edge_id)
+    while remaining:
+        edge_id = min(remaining)
+        yield from walk(ends[edge_id][0], edge_id)
+
+
+def street_stops(nodes, name, member_edges, by_node, positions, road_degree):
+    labels = {}
+    for i, node in enumerate(nodes):
+        streets = by_node[node]
+        cross = sorted({street for edge, street in streets if edge not in member_edges and street != name},
+                       key=lambda street: (street.casefold(), street))
+        if cross:
+            labels[i] = ' / '.join(cross[:2])
+        elif i in (0, len(nodes) - 1):
+            labels[i] = 'Dead end' if road_degree[node] == 1 else 'Street limit'
+    for label, count in Counter(labels.values()).items():
+        if count <= 1:
+            continue
+        indices = [i for i in labels if labels[i] == label]
+        if count == 2:
+            a, b = (positions[nodes[i]] for i in indices)
+            axis = max(range(2), key=lambda index: abs(a[index] - b[index]))
+            directions = ('west junction', 'east junction') if axis == 0 else ('south junction', 'north junction')
+            if a[axis] == b[axis] or label in ('Dead end', 'Street limit'):
+                directions = ('first limit', 'last limit')
+            for i, direction in zip(sorted(indices, key=lambda i: positions[nodes[i]][axis]), directions):
+                labels[i] += f' ({direction})'
+        else:
+            for number, i in enumerate(indices, 1):
+                labels[i] += f' ({number})'
+    return sorted(labels.items())
+
+
+def build_streets(cache, catalog):
+    rows = {row[0]: row for row in catalog['regions'][COUNTY]['roads']}
+    # Only exact source endpoints establish a connection. A clipped or multipart record
+    # can still be offered on its own without grafting it back to the provider node.
+    road_archive = cached_archive(cache, *ARCHIVES['roadEdges'])
+    ends, positions = {}, {}
+    road_degree = Counter()
+    for row in open_archive(road_archive).iterShapeRecords():
+        record = row.record
+        if record.ROADFLG == 'Y':
+            road_degree.update((record.TNIDF, record.TNIDT))
+        entry = rows.get(f'tiger-{record.TLID}')
+        if entry is None:
+            continue
+        source_start, source_end = (tuple(round(v, DECIMALS) for v in point)
+                                    for point in (row.shape.points[0], row.shape.points[-1]))
+        if (entry[2][0], entry[2][-1]) != (source_start, source_end):
+            continue
+        for node, position in [(record.TNIDF, source_start), (record.TNIDT, source_end)]:
+            if positions.setdefault(node, position) != position:
+                raise ValueError(f'Conflicting coordinates for source node {node}')
+        ends[record.TLID] = (record.TNIDF, record.TNIDT)
+
+    feature_archive = cached_archive(cache, *FEATURE_NAMES)
+    with ZipFile(feature_archive) as archive:
+        dbf = archive.read(f'{feature_archive.stem}.dbf')
+    groups = defaultdict(set)
+    for feature in shapefile.Reader(dbf=BytesIO(dbf)).iterRecords():
+        name = ' '.join(feature.FULLNAME.split())
+        if feature.TLID in ends and name and feature.LINEARID.isdecimal():
+            groups[(feature.LINEARID, name)].add(feature.TLID)
+
+    result = {}
+    for region_id, region in catalog['regions'].items():
+        available = {row[0]: row for row in region['roads']}
+        available.update((key, rows[key]) for key in region.get('sharedIds', []))
+        eligible = {edge for edge in ends if f'tiger-{edge}' in available}
+        by_node = defaultdict(list)
+        for edge in eligible:
+            for node in set(ends[edge]):
+                by_node[node].append((edge, rows[f'tiger-{edge}'][1]))
+        covered = set()
+        courses = []
+        for (linear_id, name), edge_ids in sorted(groups.items()):
+            for chain, nodes in street_chains(edge_ids & eligible, ends):
+                if nodes[0] == nodes[-1]:
+                    # An isolated circular edge needs separate limit positions on the map.
+                    continue
+                key = f'street1-{linear_id}-{min(map(abs, chain))}'
+                stops = street_stops(nodes, name, edge_ids, by_node, positions, road_degree)
+                vertices = 1 + sum(len(rows[f'tiger-{abs(edge)}'][2]) - 1 for edge in chain)
+                if len(chain) > 256 or vertices > 2000:
+                    raise ValueError(f'Street {key} exceeds the accepted reference size in {region_id}')
+                courses.append([key, name, chain, stops])
+                covered.update(f'tiger-{abs(edge)}' for edge in chain)
+        for key in sorted(available.keys() - covered):
+            name = available[key][1]
+            courses.append([key, name, [], [[0, 'Start of segment'], [1, 'End of segment']]])
+        if len(courses) != len({row[0] for row in courses}):
+            raise ValueError(f'Duplicate street IDs in {region_id}')
+        result[region_id] = courses
+    return {
+        'edition': EDITION,
+        'topologyVersion': 'street1',
+        'featureNames': {'url': f'{DOWNLOAD_ROOT}/{FEATURE_NAMES[0]}', 'sha256': FEATURE_NAMES[1]},
+        'regions': result,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cache-dir', type=Path, required=True, help='Where to keep original Census archives')
@@ -247,11 +386,14 @@ def main():
     cache = args.cache_dir.resolve()
     cache.mkdir(parents=True, exist_ok=True)
     catalog, metadata = build_catalog(cache)
+    streets = build_streets(cache, catalog)
     outputs = {
         ROOT / 'apps/api/src/data/cumberland-roads.json':
             json.dumps(catalog, ensure_ascii=False, separators=(',', ':')),
         ROOT / 'packages/domain/src/regional-road-catalogs.json':
             json.dumps(metadata, ensure_ascii=False, indent=2),
+        ROOT / 'apps/api/src/data/cumberland-streets.json':
+            json.dumps(streets, ensure_ascii=False, separators=(',', ':')),
     }
     for path, content in outputs.items():
         if args.check:

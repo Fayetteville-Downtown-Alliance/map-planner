@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { anchorFor, emptyPlan, fayettevilleDraftTitle, fayettevilleReference, fayettevilleRegionId, regions, roadsFor, type EventRecord, type Plan, type Region, type Restriction, type Road } from '@map-planner/domain'
+import { anchorFor, clippedGeometry, emptyPlan, fayettevilleDraftTitle, fayettevilleReference, fayettevilleRegionId, regions, roadsFor, type EventRecord, type Plan, type Region, type Restriction, type Road } from '@map-planner/domain'
 import { ApiError, command, read, receipt, type PendingCommand, type Session } from './api'
 import { clearDraft, loadDraft, saveDraft, setDraftScope, pendingCreationKey } from './drafts'
 import { RestrictionLocationPicker } from './RestrictionLocationPicker'
-import { RegionalLocationPicker } from './RegionalLocationPicker'
+import { RegionalLocationPicker, type StreetLimits } from './RegionalLocationPicker'
 import { ReferenceWorkbench } from './ReferenceWorkbench'
 import { PublishedClosures } from './PublishedClosures'
 
@@ -136,8 +136,9 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
     } finally { setBusy(false) }
   }
   const addDisabled = plan.entries.length >= 32 || busy || !!pending || !!restored.error
-  function addRestriction(road?: Road) {
-    const entry: Restriction = { id: crypto.randomUUID(), label: road?.label ?? 'Written location — review limits', referenceId: road?.id ?? '', geometry: road?.geometry ?? null, ...(road ? { reference: anchorFor(region, road) } : {}), impact: 'full', status: 'planned', direction: 'both',
+  function addRestriction(road?: Road, limits?: StreetLimits) {
+    const reference = road && anchorFor(region, road, limits?.startFraction, limits?.endFraction)
+    const entry: Restriction = { id: crypto.randomUUID(), label: limits?.label ?? road?.label ?? 'Written location — review limits', referenceId: road?.id ?? '', geometry: road && reference ? clippedGeometry(road, reference) : null, ...(reference ? { reference } : {}), impact: 'full', status: 'planned', direction: 'both',
       startsAt: `${event.date}T09:00`, endsAt: `${event.date}T17:00`, parkingStartsAt: '', accessNotes: '', sourceUrl: '', detour: '' }
     setPlan(value => ({ ...value, entries: [...value.entries, entry], noRoadClosuresConfirmed: false }))
     if (road && (region.id === fayettevilleRegionId || region.regionalRoads)) setFocusId(entry.id)
@@ -152,7 +153,7 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
     {(baseRevision !== event.revision || error.includes('elsewhere')) && <p className="notice">Your draft started at revision {baseRevision}; the saved event is revision {event.revision}. Compare before applying it.</p>}
     <div className="map-heading"><h2>Draft map</h2><span>{plan.entries.filter(e => e.status !== 'cancelled').length} active restrictions</span></div>
     <ReferenceWorkbench region={region} plan={plan} focusId={focusId} disabled={busy || !!pending || !!restored.error} revision={event.revision} onChange={change} />
-    <div className="section-heading"><div><h2>Street restrictions</h2><p className="muted">{region.id === fayettevilleRegionId ? 'Choose a street and both ends, select an intersection, or describe the location in words.' : region.regionalRoads ? 'Search for a street, preview the affected segment, or describe the location in words.' : 'Use the named references or describe the location in words.'}</p></div></div>
+    <div className="section-heading"><div><h2>Street restrictions</h2><p className="muted">{region.id === fayettevilleRegionId ? 'Choose a street and both ends, select an intersection, or describe the location in words.' : region.regionalRoads ? 'Choose a street and set both limits by cross street or on the map.' : 'Use the named references or describe the location in words.'}</p></div></div>
     {region.id === fayettevilleRegionId
       ? <RestrictionLocationPicker region={region} roads={roads} disabled={addDisabled} onAdd={addRestriction} />
       : region.regionalRoads ? <RegionalLocationPicker region={region} disabled={addDisabled} onAdd={addRestriction} />
@@ -175,7 +176,7 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
   </>
 }
 function RestrictionFields({ entry, index, disabled, onChange, onRemove }: { entry: Restriction; index: number; disabled: boolean; onChange: (patch: Partial<Restriction>) => void; onRemove: () => void }) {
-  return <fieldset disabled={disabled}><legend>Restriction {index + 1} · {entry.geometry ? entry.geometry.type === 'Point' ? 'One location' : entry.reference?.blockIds ? 'Street route' : 'Street segment' : 'Written limits — unmapped'}</legend>
+  return <fieldset disabled={disabled}><legend>Restriction {index + 1} · {entry.geometry ? entry.geometry.type === 'Point' ? 'One location' : entry.reference?.edgeIds ? 'Street stretch' : entry.reference?.blockIds ? 'Street route' : 'Street segment' : 'Written limits — unmapped'}</legend>
     <label>Location description<input value={entry.label} maxLength={160} onChange={e => onChange({ label: e.target.value })} /></label>
     <div className="form-grid"><label>Impact<select value={entry.impact} onChange={e => onChange({ impact: e.target.value as Restriction['impact'] })}>{Object.entries(impactNames).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></label><label>Status<select value={entry.status} onChange={e => onChange({ status: e.target.value as Restriction['status'] })}>{Object.entries(statusNames).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></label>
       <label>Restrictions start<input type="datetime-local" value={entry.startsAt} onChange={e => onChange({ startsAt: e.target.value })} /></label><label>Restrictions end<input type="datetime-local" value={entry.endsAt} onChange={e => onChange({ endsAt: e.target.value })} /></label>

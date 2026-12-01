@@ -51,6 +51,7 @@ const geoJsonSnapshot = z.object({
       datasetVersion: z.string().nullable(),
       featureId: z.string().nullable(),
       sourceBlockIds: z.array(z.string()).optional(),
+      sourceEdgeIds: z.array(z.string()).optional(),
       measurementCRS: z.string().nullable(),
       startFraction: z.number().nullable(),
       endFraction: z.number().nullable(),

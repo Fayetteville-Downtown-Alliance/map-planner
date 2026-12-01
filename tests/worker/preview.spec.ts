@@ -167,8 +167,9 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
   await page.getByRole('button', { name: 'Create draft event' }).click()
   await expect(page.getByRole('heading', { name: 'Cumberland County preview fixture' })).toBeVisible()
   await page.getByLabel('Search streets').fill('Wade Stedman Road')
-  const segment = page.getByRole('radio', { name: /Wade Stedman Rd/ }).first()
-  await segment.check()
+  const street = page.getByRole('listbox', { name: 'Search streets matches' }).getByRole('option', { name: /Wade Stedman Rd/ }).first()
+  await street.click()
+  await page.getByRole('button', { name: 'Use full stretch' }).click()
   await expect(page.locator('[data-map-purpose="route-preview"]')).toHaveAttribute('data-map-state', 'ready')
   await page.getByRole('button', { name: 'Add restriction' }).click()
   await page.getByRole('button', { name: 'Save draft', exact: true }).click()
@@ -182,6 +183,7 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
   const regional = await (await context.request.get('/api/v1/public/sandbox/closures?format=geojson')).json()
   expect(regional.features).toEqual([expect.objectContaining({ geometry: expect.objectContaining({ type: 'LineString' }), properties: expect.objectContaining({
     sourceId: 'us-census-tiger-roads', datasetVersion: 'tiger-2026-cumberland-v1', geometryStatus: 'source-bound-regional-reference',
+    sourceEdgeIds: expect.any(Array),
   }) })])
   await page.getByRole('button', { name: 'Withdraw publication' }).click()
   await expect(page.getByText('Publication withdrawn. The saved draft remains available.')).toBeVisible()

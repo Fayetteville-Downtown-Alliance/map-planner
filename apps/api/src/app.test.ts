@@ -147,3 +147,42 @@ it('pins regional restrictions to a region and dataset through save and publicat
     geometryStatus: 'source-bound-regional-reference', startFraction: .25, endFraction: .75, publicationVersion: 2,
   }) })])
 })
+
+it('returns one connected street or distinct verified sections and preserves route lineage', async () => {
+  const path = 'regions/fayetteville-city/streets'
+  const { streets } = await (await request(`${path}?search=Levenhall+Drive`)).json()
+  expect(streets).toHaveLength(1)
+  const { road, stops } = await (await request(`${path}/${streets[0].id}`)).json()
+  expect(road.edgeIds).toEqual(['tiger-64216530', 'tiger-64218228', 'tiger-64216537'])
+  expect(stops.map((stop: { label: string }) => stop.label)).toEqual([
+    'Dead end', 'Murray Hill Rd (west junction)', 'Harlow Dr', 'Murray Hill Rd (east junction)',
+  ])
+  const { streets: harlow } = await (await request(`${path}?search=harlow`)).json()
+  expect(harlow).toEqual([expect.objectContaining({ name: 'Harlow Dr', label: 'Harlow Dr' })])
+  const { streets: branches } = await (await request(`${path}?search=Cliffdale+Road`)).json()
+  expect(branches.filter((street: { name: string }) => street.name === 'Cliffdale Rd').length).toBeGreaterThan(1)
+  const { streets: aliases } = await (await request('regions/cumberland-county/streets?search=US+401+Business')).json()
+  expect(aliases).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'US Hwy 401 Bus' })]))
+  const { streets: outside } = await (await request('regions/cumberland-county/streets?search=Wade+Stedman')).json()
+  expect(outside.length).toBeGreaterThan(0)
+  expect((await request(`${path}/${outside[0].id}`)).status).toBe(404)
+
+  const region = regions.find(candidate => candidate.id === 'fayetteville-city')!
+  const event = store.create('sandbox', randomUUID(), { ...input, regionId: region.id })
+  const write = `organizations/sandbox/events/${event.id}`
+  const reference = anchorFor(region, road, stops[1].fraction, stops[3].fraction)
+  const geometry = clippedGeometry(road, reference)
+  const restriction = { ...plan.entries[0], referenceId: road.id, reference, geometry }
+  const submit = (candidate: Plan['entries'][number]) => request(`${write}/plan`, 'PATCH', {
+    expectedRevision: 0, plan: { ...plan, entries: [candidate] },
+  })
+  expect((await submit({ ...restriction, reference: { ...reference, edgeIds: [...road.edgeIds].reverse() } })).status).toBe(400)
+  expect((await submit({ ...restriction, geometry: road.geometry })).status).toBe(400)
+  expect((await submit(restriction)).status).toBe(200)
+  expect((await request(`${write}/publish`, 'POST', { expectedRevision: 1 })).status).toBe(200)
+  const { features } = await (await request('public/sandbox/closures?format=geojson')).json()
+  expect(features).toEqual([expect.objectContaining({ geometry, properties: expect.objectContaining({
+    featureId: road.id, startFraction: stops[1].fraction, endFraction: 1, sourceEdgeIds: road.edgeIds,
+  }) })])
+  expect(await (await request(`regions/fayetteville-city/roads?ids=${road.id}`)).json()).toMatchObject({ roads: [road] })
+})
