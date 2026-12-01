@@ -17,9 +17,12 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); store.close(); vi.unstubAllGlobals() })
 async function addPracticeRestriction(user: ReturnType<typeof userEvent.setup>) {
-  await user.selectOptions(await screen.findByLabelText('Street', { exact: true }), 'Hay St')
-  await user.selectOptions(screen.getByLabelText('From intersection'), 'Market Sq')
-  await user.selectOptions(screen.getByLabelText('To intersection'), 'Anderson St / Donaldson St')
+  for (const [field, location] of [
+    ['Street', 'Hay St'], ['From intersection', 'Market Sq'], ['To intersection', 'Anderson St / Donaldson St'],
+  ]) {
+    await user.click(await screen.findByRole('combobox', { name: field }))
+    await user.click(screen.getByRole('option', { name: location }))
+  }
   await user.click(screen.getByRole('button', { name: 'Add restriction' }))
 }
 it('saves a real API plan and requires explicit review before a separate publication', async () => {
