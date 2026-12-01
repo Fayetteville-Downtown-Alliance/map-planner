@@ -14,7 +14,7 @@ New work starts from `main`. The [hosted preview](https://map-planner-preview.we
 
 ### Planner layout
 
-The location picker opens for an empty plan and moves focus to the new restriction after adding it. The basic form exposes location, impact and hours. Native disclosures hold advanced restriction settings, the draft map, reference tools and plan options. The publication review shows saved hours, impact and any early parking limit or direction setting. The design adapts the pattern of keeping common tasks visible and letting people reveal secondary settings. [GOV.UK Details pattern](https://design-system.service.gov.uk/components/details/)
+The location picker opens for an empty plan and moves focus to the new restriction after adding it. The basic form exposes location, impact and hours. The draft map is visible beside location selection on wide screens and below it on phones. It centers on newly added Fayetteville and regional restrictions. Native disclosures hold advanced restriction settings, reference tools and plan options. The publication review shows saved hours, impact and any early parking limit or direction setting. The design adapts the pattern of keeping common tasks visible and letting people reveal secondary settings. [GOV.UK Details pattern](https://design-system.service.gov.uk/components/details/)
 
 ## Initial implementation record
 

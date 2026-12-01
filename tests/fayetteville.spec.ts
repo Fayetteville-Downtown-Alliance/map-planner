@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-test('default root opens the downtown location picker with the map available on demand', async ({ page }) => {
+test('default root opens the downtown location picker with the map visible and advanced tools collapsed', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1, name: 'Downtown Fayetteville practice plan' })).toBeVisible()
   await expect(page.locator('.event-heading .context')).toHaveText('Downtown Fayetteville, NC')
@@ -19,8 +19,8 @@ test('default root opens the downtown location picker with the map available on 
   await expect(page.getByText('No restrictions are recorded.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save draft' })).toHaveCount(0)
   await expect(page.getByText('Review and publish a saved plan', { exact: true })).toHaveCount(0)
-  await expect(page.locator('.map-figure')).toHaveCount(0)
-  await page.getByText('Draft map', { exact: true }).click()
+  await expect(page.locator('[data-map-purpose=draft]')).toHaveAttribute('data-map-state', 'ready')
+  await expect(page.getByLabel('Map renderer')).toBeHidden()
   await expect(page.locator('.map-figure')).toHaveAttribute('data-map-state', 'ready', { timeout: 25_000 })
   await locationField(page, 'Street').click()
   const streets = page.getByRole('listbox', { name: 'Street matches' })

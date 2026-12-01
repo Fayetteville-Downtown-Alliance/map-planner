@@ -82,12 +82,12 @@ export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', 
       ? 'Map rendering is unavailable. Review the named street limits and coverage below.'
       : purpose === 'publication'
       ? 'Map rendering is unavailable. The written restrictions are available below.'
-      : 'Map rendering is unavailable. The full restriction list and numeric limits below remain usable.') }
+      : 'Map rendering is unavailable. You can still review and edit the written restrictions.') }
     const timeout = window.setTimeout(fail, 20_000)
     const start = performance.now()
     const target = container.current
     if (!target) return () => window.clearTimeout(timeout)
-    void startMap(engine, { container: target, region, fitRestrictions: purpose === 'publication' || !!catalog,
+    void startMap(engine, { container: target, region, fitRestrictions: purpose !== 'route-preview' || !!catalog,
       onPickPosition: picking ? (point, tolerance) => picker.current?.(point, tolerance) : undefined,
       onReady: () => { if (!disposed) { window.clearTimeout(timeout); setReady(true); container.current?.setAttribute('data-ready-ms', String(Math.round(performance.now()-start))) } },
       onFailure: fail, onHandles: points => callback.current(points) }, () => !disposed).then(instance => {
