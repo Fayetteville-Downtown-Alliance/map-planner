@@ -115,6 +115,7 @@ for (const engine of ['maplibre', 'geoman', 'openlayers']) {
       await page.locator('.map-canvas').scrollIntoViewIfNeeded()
       let handle: { x: number; y: number }
       if (engine === 'geoman') {
+        await expect(page.locator('.map-canvas')).toHaveAttribute('aria-busy', 'false')
         // Capturing the element can scroll it. Measure its position after the capture.
         const screenshot = await page.locator('.map-canvas').screenshot({ scale: 'css' })
         const box = await page.locator('.map-canvas').boundingBox()

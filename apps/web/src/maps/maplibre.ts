@@ -12,6 +12,7 @@ export function createMap(options: MapOptions, editing = false): MapAdapter {
     attributionControl: false, cooperativeGestures: true })
   map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
   let disposed = false, loaded = false, geoman: Geoman | undefined, snapshot: MapSnapshot | undefined, previous = '', focusedId = '', queue = Promise.resolve()
+  let handleUpdate = 0
   const update = () => {
     if (!loaded || disposed || !snapshot) return
     ;(map.getSource('restrictions') as GeoJSONSource).setData(restrictions(snapshot.plan))
@@ -29,17 +30,26 @@ export function createMap(options: MapOptions, editing = false): MapAdapter {
     const next = JSON.stringify([snapshot.selectionId, snapshot.handles])
     if (geoman && next !== previous) {
       previous = next
+      const updateId = ++handleUpdate
       const handles = snapshot.handles
       const instance = geoman
+      options.container.setAttribute('aria-busy', 'true')
       queue = queue.then(async () => {
-        if (disposed) return
+        if (disposed || updateId !== handleUpdate) return
         await instance.disableGlobalDragMode()
         await instance.features.deleteAll()
-        if (handles && !disposed) {
+        if (disposed || updateId !== handleUpdate) return
+        if (handles) {
           await instance.features.importGeoJson({ type: 'FeatureCollection', features: handles.map((p, i) => ({ type: 'Feature', id: `limit-${i}`, geometry: { type: 'Point', coordinates: p }, properties: { limitIndex: i } })) })
-          if (!disposed) await instance.enableGlobalDragMode()
+          if (!disposed && updateId === handleUpdate) await instance.enableGlobalDragMode()
         }
-      }).catch(() => { if (!disposed) options.onFailure() })
+        if (!disposed && updateId === handleUpdate) options.container.setAttribute('aria-busy', 'false')
+      }).catch(() => {
+        if (!disposed && updateId === handleUpdate) {
+          options.container.setAttribute('aria-busy', 'false')
+          options.onFailure()
+        }
+      })
     }
   }
   map.on('load', () => {
@@ -70,5 +80,5 @@ export function createMap(options: MapOptions, editing = false): MapAdapter {
     }).catch(() => { if (!disposed) options.onFailure() })
   })
   map.on('error', () => { if (!disposed) options.onFailure() })
-  return { update(value) { snapshot = value; update() }, dispose() { disposed = true; if (geoman) void geoman.destroy({ removeSources: false }).catch(() => {}); map.remove() } }
+  return { update(value) { snapshot = value; update() }, dispose() { disposed = true; options.container.removeAttribute('aria-busy'); if (geoman) void geoman.destroy({ removeSources: false }).catch(() => {}); map.remove() } }
 }
