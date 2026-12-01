@@ -74,6 +74,8 @@ GIS work now includes source-bound partial-road limits and a renderer selector w
 
 For engineers, `npm run fixtures:gis` generates typed synthetic public GeoJSON in `test-results/gis/`. The dedicated CI GIS job checks PyQGIS/GeoPackage interchange and isolated PostGIS spatial queries. See [the GIS contract and runnable checks](docs/implementation/adr-002-source-bound-gis.md). The GIS fixtures use synthetic records. Production GIS services remain on the roadmap.
 
+The [regional GIS design](docs/planning/11-regional-road-reference.md) covers road catalog schema, source qualification, topology, and the second-region acceptance plan.
+
 ## Cloudflare Worker preview
 
 Each browser gets a synthetic workspace that expires after seven days. Preview publications are visible within that workspace.

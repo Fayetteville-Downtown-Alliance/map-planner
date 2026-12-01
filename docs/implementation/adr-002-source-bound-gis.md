@@ -2,6 +2,8 @@
 
 November 9, 2026. Status: accepted for the bounded local source-limit editor; broader production GIS acceptance remains open. Issue [#26](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/26) remains open for full editor and performance acceptance.
 
+See the [regional road reference design](../planning/11-regional-road-reference.md) for the proposed catalog schema, ingestion and multi-region rollout.
+
 ## Decision
 
 The domain owns reference identity and geometry. A new mapped restriction records `sourceId`, `datasetVersion`, `featureId`, `measurementCRS`, `startFraction` and `endFraction`. Fractions increase along the stored reference direction and measure its projected two-dimensional length. A reversed source stays reversed; traffic direction is independent. Line clipping retains interior vertices. The API checks identity, version, region, limits and geometry together before committing a revision. Submitted geometry outside the canonical source-bound interval is rejected (coordinate comparison tolerance 1e-8 degrees); accepted geometry is replaced with the canonical result.
