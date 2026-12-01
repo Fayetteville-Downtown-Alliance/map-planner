@@ -21,7 +21,8 @@ test('default root opens the seeded Downtown Fayetteville practice plan on a rea
   const streets = page.getByRole('listbox', { name: 'Street matches' })
   await expect(streets.getByRole('option')).toHaveCount(67)
   await expect(streets.getByRole('option', { name: 'Hay St', exact: true })).toHaveCount(1)
-  await streets.click({ position: { x: 3, y: 3 } })
+  // Playwright measures from the padding edge. Aim above the first option.
+  await streets.click({ position: { x: 20, y: 1 } })
   await expect(streets).toBeVisible()
   await expect(locationField(page, 'Street')).toBeFocused()
   await locationField(page, 'Street').press('Escape')
