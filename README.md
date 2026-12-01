@@ -20,7 +20,7 @@ npm run dev
 Open **http://127.0.0.1:5178**. The local API runs at **http://127.0.0.1:8788**; `npm run dev` starts/stops both processes. Records persist in the ignored `.data/planner.sqlite`. `MAP_PLANNER_DB` can select another new local database. Do not point it at a DTA/other application database. `.env.example` documents variable names; the app does not automatically source credential files.
 
 1. Open **Downtown Fayetteville practice plan**, or create an event in **Fayetteville city limits, NC** or **Cumberland County, NC**. Two synthetic regions are also available.
-2. To see a restriction on the map, select **Hay St** near Market Square, choose **Add restriction**, review the hours, and save the draft.
+2. Select **Hay St** near Market Square and choose **Add restriction**. Check the location, impact and hours, then **Save draft**. Open **Draft map** to review the coverage or expand **Advanced restriction options** for settings such as direction, early parking restrictions and notes.
 3. Expand **Review and publish a saved plan**, check the review box, then publish.
 4. Open **Published closures** and choose the restriction date to see the reviewed map and written list, upcoming dates, and dated GeoJSON. Later draft changes preserve the published snapshot; withdrawal removes it from subsequent reads.
 5. **Data sources** shows the street catalog sources. Optional live ArcGIS schema inspection is available in local development.
@@ -72,7 +72,7 @@ GIS implementation research: [QGIS, OSM and current web GIS options](docs/resear
 
 See the [planning index](docs/planning/README.md), [local decisions](docs/implementation/adr-001-local-sandbox.md) and [implementation status](docs/implementation/status.md). DTA remains the operational system; no DTA secrets, contacts, database exports, source uploads or resource bindings are copied here.
 
-GIS work now includes source-bound partial-road limits and a renderer selector with OpenLayers as the local reference-limit editor and MapLibre/Geoman Free as comparison options. Use a curved/reversed synthetic location, add a restriction, select it under **Edit reference limits**, preview percentages and apply them to the draft before saving. Map gestures never save or publish automatically.
+**Draft map → Advanced map tools** contains source-bound partial limits and the renderer selector. Add a restriction with a mapped location, select it under **Edit reference limits**, then apply the previewed percentages to the draft before saving.
 
 For engineers, `npm run fixtures:gis` generates typed synthetic public GeoJSON in `test-results/gis/`. The dedicated CI GIS job checks PyQGIS/GeoPackage interchange and isolated PostGIS spatial queries. See [the GIS contract and runnable checks](docs/implementation/adr-002-source-bound-gis.md). The GIS fixtures use synthetic records. Production GIS services remain on the roadmap.
 

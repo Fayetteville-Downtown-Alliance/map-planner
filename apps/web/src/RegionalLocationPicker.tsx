@@ -23,6 +23,7 @@ export function RegionalLocationPicker({ region, disabled, onAdd }: {
   const [start, setStart] = useState<StreetStop>()
   const [end, setEnd] = useState<StreetStop>()
   const [mapEnd, setMapEnd] = useState<End | null>('start')
+  const [mapOpen, setMapOpen] = useState(false)
   const [mapHint, setMapHint] = useState('')
 
   const query = text.trim()
@@ -71,6 +72,7 @@ export function RegionalLocationPicker({ region, disabled, onAdd }: {
     setEnd(undefined)
     setMapEnd('start')
     setMapHint('')
+    setMapOpen(false)
   }
 
   function setLimit(which: End, value?: StreetStop) {
@@ -78,6 +80,7 @@ export function RegionalLocationPicker({ region, disabled, onAdd }: {
     else setEnd(value)
     const other = which === 'start' ? end : start
     setMapEnd(value ? (other ? null : which === 'start' ? 'end' : 'start') : which)
+    if (value && other) setMapOpen(true)
     setMapHint('')
   }
 
@@ -98,19 +101,11 @@ export function RegionalLocationPicker({ region, disabled, onAdd }: {
   const namedLimit = (stop: StreetStop) => stop.id === 'on-map' ? 'a map point' : stop.label
 
   return <div className="restriction-picker">
-    <div className="picker-grid">
-      <label>Location type
-        <select value={type} disabled={disabled} onChange={event => { setType(event.target.value); setSelected(undefined); setText(''); resetLimits() }}>
-          <option value="stretch">Street stretch</option>
-          <option value="written">Written location</option>
-        </select>
-      </label>
-      {type === 'stretch' && <LocationSearch label="Search streets" placeholder="Enter a street name" options={options}
+    {type === 'stretch' && <LocationSearch label="Search streets" placeholder="Enter a street name" options={options}
         value={selected?.id ?? ''} disabled={disabled} onQueryChange={setText}
         status={query.length < 2 ? 'Enter at least two characters.' : search === undefined ? 'Searching streets…'
           : search === null ? null : 'No matching streets. Try another name.'}
         onChange={id => { setSelected(options.find(option => option.id === id)); resetLimits() }} />}
-    </div>
     {searchEnabled && search && matches?.hasMore && <p className="hint">Enter more of the street name to narrow these matches.</p>}
     {type === 'stretch' && searchEnabled && search === null && <p className="hint" role="alert">
       Street search is temporarily unavailable. <button type="button" disabled={disabled} onClick={() => setSearchRetry(value => value + 1)}>Retry street search</button>
@@ -126,26 +121,31 @@ export function RegionalLocationPicker({ region, disabled, onAdd }: {
         <LocationSearch label="To" placeholder="Cross street or map point" options={limitOptions(end)} value={end?.id ?? ''}
           disabled={disabled} onChange={id => setLimit('end', limitOptions(end).find(stop => stop.id === id))} />
       </div>
-      <div className="continuation-preview">
-        <div className="actions">
-          <button type="button" aria-pressed={mapEnd === 'start'} disabled={disabled} onClick={() => { setMapEnd('start'); setMapHint('') }}>Set start on map</button>
-          <button type="button" aria-pressed={mapEnd === 'end'} disabled={disabled} onClick={() => { setMapEnd('end'); setMapHint('') }}>Set end on map</button>
-          <button type="button" disabled={disabled} onClick={() => {
+      <button className="text-action" type="button" disabled={disabled} onClick={() => {
             setStart(stops[0])
             setEnd(stops.at(-1))
             setMapEnd(null)
             setMapHint('')
+            setMapOpen(true)
           }}>Use full stretch</button>
+      <details className="route-map" open={mapOpen} onToggle={event => setMapOpen(event.currentTarget.open)}>
+        <summary>Preview and set limits on map</summary>
+        {mapOpen && <div className="continuation-preview">
+          <div className="actions">
+            <button type="button" aria-pressed={mapEnd === 'start'} disabled={disabled} onClick={() => { setMapEnd('start'); setMapHint('') }}>Set start on map</button>
+            <button type="button" aria-pressed={mapEnd === 'end'} disabled={disabled} onClick={() => { setMapEnd('end'); setMapHint('') }}>Set end on map</button>
+          </div>
+          <p className="hint" role="status">{mapHint || (mapEnd ? `Click or tap the highlighted street to set the ${mapEnd}.` : 'Review the highlighted stretch before adding it.')}</p>
+          <PlanMap region={region} purpose="route-preview" engine="openlayers" fullReference={road}
+            pickPoints={[start?.coordinate, end?.coordinate]} onPickPosition={pickMapPosition}
+            plan={{ entries: geometry ? [{ id: road.id, geometry, status: 'planned' }] : [] }} />
         </div>
-        <p className="hint" role="status">{mapHint || (mapEnd ? `Click or tap the highlighted street to set the ${mapEnd}.` : 'Review the highlighted stretch before adding it.')}</p>
-        <PlanMap region={region} purpose="route-preview" engine="openlayers" fullReference={road}
-          pickPoints={[start?.coordinate, end?.coordinate]} onPickPosition={pickMapPosition}
-          plan={{ entries: geometry ? [{ id: road.id, geometry, status: 'planned' }] : [] }} />
-      </div>
+        }
+      </details>
       {limitError && <p className="hint" role="status">Choose two different points on the street.</p>}
     </>}
     <div className="picker-actions">
-      <button type="button" disabled={disabled || (type === 'stretch' && (!road || !limits))} onClick={() => {
+      <button className="primary" type="button" disabled={disabled || (type === 'stretch' && (!road || !limits))} onClick={() => {
         if (type === 'written') onAdd()
         else if (road && start && end && limits) {
           const label = `${road.streetName} from ${namedLimit(start)} to ${namedLimit(end)}`
@@ -153,7 +153,11 @@ export function RegionalLocationPicker({ region, disabled, onAdd }: {
           resetLimits()
         }
       }}>Add restriction</button>
-      {type === 'written' && <p className="hint">Describe the limits in the restriction. It will appear in the list.</p>}
+      <button className="text-action" type="button" disabled={disabled} onClick={() => {
+        setType(type === 'written' ? 'stretch' : 'written')
+        setSelected(undefined); setText(''); resetLimits()
+      }}>{type === 'written' ? 'Search for a street instead' : 'Describe the location instead'}</button>
     </div>
+    {type === 'written' && <p className="hint">Add a restriction to enter its location in words.</p>}
   </div>
 }

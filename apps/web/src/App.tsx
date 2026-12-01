@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { anchorFor, clippedGeometry, emptyPlan, fayettevilleDraftTitle, fayettevilleReference, fayettevilleRegionId, regions, roadsFor, type EventRecord, type Plan, type Region, type Restriction, type Road } from '@map-planner/domain'
 import { ApiError, command, read, receipt, type PendingCommand, type Session } from './api'
 import { clearDraft, loadDraft, saveDraft, setDraftScope, pendingCreationKey } from './drafts'
@@ -10,6 +10,7 @@ import { PublishedClosures } from './PublishedClosures'
 const root = '/api/v1/organizations/sandbox'
 const impactNames = { full: 'Closed to traffic', lane: 'Lane restriction', parking: 'Parking only' }
 const statusNames = { planned: 'Planned · unconfirmed', confirmed: 'Confirmed in this demonstration', cancelled: 'Cancelled' }
+const eventDay = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' })
 function message(error: unknown) { return error instanceof Error ? error.message : 'Something went wrong. Keep your draft and try again.' }
 function useView() {
   const params = new URLSearchParams(window.location.search)
@@ -20,6 +21,7 @@ export function App() {
   const [events, setEvents] = useState<EventRecord[]>([])
   const [error, setError] = useState('')
   const { view, eventId } = useView()
+  const [eventsOpen, setEventsOpen] = useState(() => window.matchMedia?.('(min-width: 761px)').matches ?? false)
   useEffect(() => {
     const controller = new AbortController()
     void read<Session>('/api/v1/session', controller.signal).then(async s => {
@@ -42,15 +44,18 @@ export function App() {
       <a href="/?view=sources" aria-current={view === 'sources' ? 'page' : undefined}>Data sources</a>
       <a href="/?view=developers" aria-current={view === 'developers' ? 'page' : undefined}>Developer API</a>
     </nav><span className="sandbox-badge">{session?.mode === 'isolated-synthetic-preview' ? 'Hosted preview' : session ? 'Local sandbox' : view === 'closures' ? 'Preview' : 'Loading workspace'}</span></header>
-    <div className="sandbox-notice">Plans are synthetic practice data. Fayetteville and Cumberland County use real street references. The Eastern and Pacific demonstration regions use fictitious streets. Nothing here is an official closure notice.{session?.mode === 'isolated-synthetic-preview' && ' This browser has its own workspace, which expires after seven days. Preview publications are visible only in this workspace; keep copies of any work you need.'}</div>
+    <div className="sandbox-notice">Practice plans use real street references in Fayetteville and Cumberland County.{session?.mode === 'isolated-synthetic-preview' && ' Your browser’s workspace and publications expire after seven days.'}</div>
     <main id="main" tabIndex={-1}>
       {view === 'closures' ? <PublishedClosures />
         : error ? <section className="page"><h1>Workspace unavailable</h1><p role="alert">{error}</p><button onClick={() => window.location.reload()}>Try loading again</button></section>
         : !session ? <p className="page" role="status">Loading your local workspace…</p>
         : view === 'sources' ? <Sources sources={session.referenceSources} />
         : view === 'developers' ? <Developer hostedPreview={session.mode === 'isolated-synthetic-preview'} />
-        : <div className="workspace"><aside className="sidebar" aria-label="Events"><h2>Your events</h2><p className="muted">Plan street impacts, then review a saved version.</p>
-          <ul className="event-list">{events.map(event => <li key={event.id}><a href={`/?event=${event.id}`} aria-current={selected?.id === event.id ? 'page' : undefined}><strong>{event.title}</strong><span>{event.date} · {event.plan.entries.length} restrictions</span><span>{event.publication ? `Published version ${event.publication.version}` : 'Draft only'}</span></a></li>)}</ul>
+        : <div className="workspace"><aside className="sidebar" aria-label="Events">
+          <details className="event-switcher" open={eventsOpen} onToggle={e => setEventsOpen(e.currentTarget.open)}>
+            <summary>Your events <span className="event-count">{events.length}</span></summary>
+            <ul className="event-list">{events.map(event => <li key={event.id}><a href={`/?event=${event.id}`} aria-current={selected?.id === event.id ? 'page' : undefined}><strong>{event.title}</strong><span>{event.date} · {event.plan.entries.length} restrictions</span><span>{event.publication ? `Published version ${event.publication.version}` : 'Draft only'}</span></a></li>)}</ul>
+          </details>
           <NewEvent />
         </aside><section className="editor-space">{selected ? <Editor key={selected.id} initial={selected} hostedPreview={session.mode === 'isolated-synthetic-preview'} onSaved={updated => setEvents(current => current.map(e => e.id === updated.id ? updated : e))} /> : <><h1>{eventId ? 'Event unavailable' : 'Start a street plan'}</h1><p>{eventId ? 'This event is not in the local workspace. Choose an event from the list.' : 'Create a demonstration event to begin.'}</p></>}</section></div>}
     </main>
@@ -102,10 +107,22 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
   const [latest, setLatest] = useState<EventRecord | null>(null)
   const [reviewed, setReviewed] = useState(false)
   const [focusId, setFocusId] = useState('')
+  const [adding, setAdding] = useState(() => plan.entries.length === 0)
+  const composer = useRef<HTMLDetailsElement>(null)
+  const focusNew = useRef('')
   const region = regions.find(r => r.id === event.regionId)!
   const roads = useMemo(() => roadsFor(region), [region.id])
   const [roadId, setRoadId] = useState(() => roads[0]?.id ?? '')
   const dirty = JSON.stringify(plan) !== JSON.stringify(event.plan)
+  const conflict = baseRevision !== event.revision || error.includes('elsewhere')
+  const activeRestrictions = plan.entries.filter(entry => entry.status !== 'cancelled').length
+  const savedRestrictions = event.plan.entries.filter(entry => entry.status !== 'cancelled')
+  const startingEmpty = !dirty && !pending && !plan.entries.length && event.revision === 0
+  useEffect(() => {
+    if (!focusNew.current) return
+    document.getElementById(`restriction-${focusNew.current}`)?.focus()
+    focusNew.current = ''
+  }, [plan.entries])
   useEffect(() => {
     if (restored.error) return // Preserve incompatible stored drafts until explicitly handled.
     try { saveDraft(event.id, { version: 1, baseRevision, plan, pending }); setStorageError('') }
@@ -140,52 +157,122 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
     const reference = road && anchorFor(region, road, limits?.startFraction, limits?.endFraction)
     const entry: Restriction = { id: crypto.randomUUID(), label: limits?.label ?? road?.label ?? 'Written location — review limits', referenceId: road?.id ?? '', geometry: road && reference ? clippedGeometry(road, reference) : null, ...(reference ? { reference } : {}), impact: 'full', status: 'planned', direction: 'both',
       startsAt: `${event.date}T09:00`, endsAt: `${event.date}T17:00`, parkingStartsAt: '', accessNotes: '', sourceUrl: '', detour: '' }
+    focusNew.current = entry.id
     setPlan(value => ({ ...value, entries: [...value.entries, entry], noRoadClosuresConfirmed: false }))
+    setAdding(false)
     if (road && (region.id === fayettevilleRegionId || region.regionalRoads)) setFocusId(entry.id)
   }
   function change(id: string, patch: Partial<Restriction>) { setPlan(value => ({ ...value, entries: value.entries.map(item => item.id === id ? { ...item, ...patch } : item) })) }
+  async function compareSaved() {
+    try { setLatest(await read<EventRecord>(`${root}/events/${event.id}`)); setError('') }
+    catch (error) { setError(message(error)) }
+  }
+  const editable = !busy && !pending && !restored.error
+  const compare = <button type="button" disabled={busy || !!pending} onClick={() => void compareSaved()}>Compare latest saved version</button>
   return <>
-    <div className="page-title"><div><p className="context">{region.name} · {event.date}</p><h1>{event.title}</h1><p className="muted">All restriction times use {region.timeZone}. {region.id === fayettevilleRegionId || region.regionalRoads ? 'Reference streets are real. This plan is synthetic practice data.' : 'Boundaries here are illustrative.'}</p></div><span className="state-label">{dirty ? 'Unsaved draft' : `Saved revision ${event.revision}`}</span></div>
+    <div className="page-title event-heading">
+      <div><p className="context">{region.name}</p><h1>{event.title}</h1>
+        <p className="event-date"><time dateTime={event.date}>{eventDay.format(new Date(event.date))}</time></p>
+      </div>
+      <span className="state-label">{dirty ? 'Unsaved draft' : event.revision === 0 ? 'New draft' : `Saved revision ${event.revision}`}</span>
+    </div>
     {storageError && <p role="alert" className="error">{storageError}</p>}
-    {error && <p role="alert" className="error">{error}</p>}
-    {notice && <p role="status" className="notice">{notice}</p>}
-    {pending && <section className="recovery"><h2>Check the last operation</h2><p>It may already have completed. Your draft and operation ID are preserved; another save is paused.</p><button disabled={busy} onClick={async () => { setBusy(true); try { adopt(await receipt(pending.id)); setNotice('The accepted operation was recovered.') } catch (e) { setError(message(e)) } finally { setBusy(false) } }}>Check operation receipt</button></section>}
-    {(baseRevision !== event.revision || error.includes('elsewhere')) && <p className="notice">Your draft started at revision {baseRevision}; the saved event is revision {event.revision}. Compare before applying it.</p>}
-    <div className="map-heading"><h2>Draft map</h2><span>{plan.entries.filter(e => e.status !== 'cancelled').length} active restrictions</span></div>
-    <ReferenceWorkbench region={region} plan={plan} focusId={focusId} disabled={busy || !!pending || !!restored.error} revision={event.revision} onChange={change} />
-    <div className="section-heading"><div><h2>Street restrictions</h2><p className="muted">{region.id === fayettevilleRegionId ? 'Choose a street and both ends, select an intersection, or describe the location in words.' : region.regionalRoads ? 'Choose a street and set both limits by cross street or on the map.' : 'Use the named references or describe the location in words.'}</p></div></div>
-    {region.id === fayettevilleRegionId
-      ? <RestrictionLocationPicker region={region} roads={roads} disabled={addDisabled} onAdd={addRestriction} />
-      : region.regionalRoads ? <RegionalLocationPicker region={region} disabled={addDisabled} onAdd={addRestriction} />
-      : <div className="add-row"><label>Location<select value={roadId} onChange={e => setRoadId(e.target.value)}>{roads.map(road => <option key={road.id} value={road.id}>{road.label}</option>)}<option value="written">Written location · unmapped</option></select></label><button disabled={addDisabled} onClick={() => addRestriction(roads.find(road => road.id === roadId))}>Add restriction</button></div>}
-    {!plan.entries.length && <p className="empty-state">No restrictions are recorded. An empty plan does not confirm that roads are open.</p>}
-    <ol className="restrictions">{plan.entries.map((entry, i) => <li key={entry.id}><RestrictionFields entry={entry} index={i} disabled={busy || !!pending || !!restored.error} onChange={patch => change(entry.id, patch)} onRemove={() => setPlan(value => ({ ...value, entries: value.entries.filter(e => e.id !== entry.id) }))} /></li>)}</ol>
-    <label className="checkbox"><input type="checkbox" disabled={busy || !!pending || plan.entries.some(e => e.status !== 'cancelled')} checked={plan.noRoadClosuresConfirmed} onChange={e => setPlan(value => ({ ...value, noRoadClosuresConfirmed: e.target.checked }))} />I reviewed this event and confirmed it has no road or parking restrictions.</label>
-    <label className="notes">Private planning notes<textarea rows={3} maxLength={2000} value={plan.notes} disabled={busy || !!pending} onChange={e => setPlan(value => ({ ...value, notes: e.target.value }))} /><span className="hint">Planning notes and access instructions are excluded from the public API.</span></label>
-    <div className="save-bar"><button className="primary" disabled={busy || !!pending || !!restored.error || !dirty} onClick={() => void perform('save')}>{busy ? 'Working…' : 'Save draft'}</button><button disabled={busy || !!pending} onClick={async () => { try { setLatest(await read<EventRecord>(`${root}/events/${event.id}`)); setError('') } catch (e) { setError(message(e)) } }}>Compare latest saved version</button><span>{dirty ? 'Your draft is kept on this device.' : 'Draft matches the saved plan.'}</span></div>
+    {pending && <section className="recovery"><h2>Check the last operation</h2>
+      <p>Your draft and operation ID are preserved while you check whether the last change was saved.</p>
+      <button disabled={busy} onClick={async () => {
+        setBusy(true)
+        try { adopt(await receipt(pending.id)); setNotice('The accepted operation was recovered.') }
+        catch (error) { setError(message(error)) }
+        finally { setBusy(false) }
+      }}>Check operation receipt</button>
+    </section>}
+    <section className="restriction-section" aria-labelledby="restrictions-heading">
+      <div className="section-heading restriction-heading">
+        <h2 id="restrictions-heading">Street restrictions</h2>
+        {plan.entries.length > 0 && <p className="hint">{activeRestrictions} active</p>}
+      </div>
+      <details className="restriction-composer" ref={composer} open={adding} onToggle={event => setAdding(event.currentTarget.open)}>
+        <summary>{plan.entries.length ? 'Add another restriction' : 'Choose a location'}</summary>
+        {adding && (region.id === fayettevilleRegionId
+          ? <RestrictionLocationPicker region={region} roads={roads} disabled={addDisabled} onAdd={addRestriction} />
+          : region.regionalRoads ? <RegionalLocationPicker region={region} disabled={addDisabled} onAdd={addRestriction} />
+          : <div className="add-row"><label>Location<select value={roadId} onChange={e => setRoadId(e.target.value)}>{roads.map(road => <option key={road.id} value={road.id}>{road.label}</option>)}<option value="written">Written location · unmapped</option></select></label><button disabled={addDisabled} onClick={() => addRestriction(roads.find(road => road.id === roadId))}>Add restriction</button></div>)}
+      </details>
+      {!plan.entries.length && <p className="empty-state">{plan.noRoadClosuresConfirmed ? 'No road or parking restrictions confirmed for this event.' : 'No restrictions are recorded.'}</p>}
+      {plan.entries.length > 0 && <p className="hint schedule-zone">Times use {region.timeZone === 'America/New_York' ? 'Eastern Time' : region.timeZone === 'America/Los_Angeles' ? 'Pacific Time' : region.timeZone}.</p>}
+      <ol className="restrictions">{plan.entries.map((entry, i) => <li key={entry.id}><RestrictionFields entry={entry} index={i} disabled={!editable} onChange={patch => change(entry.id, patch)} onRemove={() => {
+        setPlan(value => ({ ...value, entries: value.entries.filter(e => e.id !== entry.id) }))
+        if (plan.entries.length === 1) setAdding(true)
+        composer.current?.querySelector('summary')?.focus()
+      }} /></li>)}</ol>
+    </section>
+
+    {!startingEmpty && <div className="save-bar">
+      <button className="primary" disabled={!editable || !dirty} onClick={() => void perform('save')}>{busy ? 'Working…' : 'Save draft'}</button>
+      <span>{dirty ? 'Your draft is kept on this device.' : 'Draft matches the saved plan.'}</span>
+    </div>}
+    <div className="draft-feedback">
+      {error && <p role="alert" className="error">{error}</p>}
+      {notice && <p role="status" className="notice">{notice}</p>}
+      {conflict && <div className="notice"><p>Your draft started at revision {baseRevision}; the saved event is revision {event.revision}. Compare before applying it.</p>{compare}</div>}
+    </div>
     {latest && <section className="comparison"><h2>Saved revision {latest.revision}</h2><p>Your draft has {plan.entries.length} restrictions; the server has {latest.plan.entries.length}.</p><ul>{latest.plan.entries.map(e => <li key={e.id}>{e.label}: {e.startsAt} to {e.endsAt}</li>)}</ul><p>Keeping your draft against this revision can replace someone else’s changes on the next save. Review the differences first.</p><div className="actions"><button disabled={busy || !!pending} onClick={() => { setEvent(latest); onSaved(latest); setBaseRevision(latest.revision); setLatest(null); setNotice('Latest revision loaded as the comparison base. Your draft is unchanged.') }}>Keep my draft against revision {latest.revision}</button><button disabled={busy || !!pending} onClick={() => { adopt(latest); setNotice('Loaded the saved plan and discarded this device draft.') }}>Discard my draft and load saved plan</button></div></section>}
-    <details className="publication"><summary>Review and publish a saved plan</summary><p>{event.publication ? `Published version ${event.publication.version} stays unchanged while you edit a draft.` : 'No version is published. Review the saved plan before enabling its public API.'}</p>
+    {(savedRestrictions.length > 0 || event.publication) && <details className="publication"><summary>Review and publish a saved plan</summary><p>{event.publication ? `Published version ${event.publication.version} stays unchanged while you edit a draft.` : 'Review the saved plan before publishing.'}</p>
       {dirty && <p className="notice">Save your draft before reviewing it for publication.</p>}
-      <ul>{event.plan.entries.filter(e => e.status !== 'cancelled').map(e => <li key={e.id}><strong>{e.label}</strong> · {statusNames[e.status]} · {e.startsAt} to {e.endsAt} ({region.timeZone})</li>)}</ul>
+      <ul className="review-list">{savedRestrictions.map(e => <li key={e.id}>
+        <strong>{e.label}</strong>
+        <div>{impactNames[e.impact]} · {statusNames[e.status]}</div>
+        <div>{e.startsAt.replace('T', ' ')} to {e.endsAt.replace('T', ' ')} ({region.timeZone})</div>
+        {e.parkingStartsAt && <div>No parking from {e.parkingStartsAt.replace('T', ' ')}</div>}
+        {e.direction !== 'both' && <div>{e.direction === 'from_to' ? 'Along the reference direction' : 'Against the reference direction'}</div>}
+        {e.detour && <div>{e.detour}</div>}
+      </li>)}</ul>
       <label className="checkbox"><input type="checkbox" checked={reviewed} disabled={dirty || busy || !!pending} onChange={e => setReviewed(e.target.checked)} />I checked the saved locations, time windows and status.</label>
-      <div className="actions"><button className="primary" disabled={!reviewed || dirty || busy || !!pending || !event.plan.entries.some(e => e.status !== 'cancelled')} onClick={() => void perform('publish')}>Publish reviewed saved plan</button>
+      <div className="actions"><button className="primary" disabled={!reviewed || dirty || busy || !!pending || !savedRestrictions.length} onClick={() => void perform('publish')}>Publish reviewed saved plan</button>
         {event.publication && <button disabled={busy || !!pending || dirty} onClick={() => void perform('withdraw')}>Withdraw publication</button>}
       </div><p className="hint">Publication sends no emails and makes no navigation-provider submissions.</p>
       {event.publication && <a className="download-link" href="/api/v1/public/sandbox/closures?format=geojson" target="_blank" rel="noreferrer">Open published workspace GeoJSON</a>}
+    </details>}
+    <ReferenceWorkbench region={region} plan={plan} focusId={focusId} disabled={!editable} revision={event.revision} onChange={change} />
+    <details className="editor-disclosure plan-options">
+      <summary>Advanced plan options</summary>
+      <div className="disclosure-body">
+        {!activeRestrictions && <label className="checkbox"><input type="checkbox" disabled={!editable} checked={plan.noRoadClosuresConfirmed} onChange={e => setPlan(value => ({ ...value, noRoadClosuresConfirmed: e.target.checked }))} />Confirm this event has no road or parking restrictions.</label>}
+        <label>Private planning notes<textarea rows={3} maxLength={2000} value={plan.notes} disabled={!editable} onChange={e => setPlan(value => ({ ...value, notes: e.target.value }))} /></label>
+        {!conflict && <div className="actions">{compare}</div>}
+      </div>
     </details>
   </>
 }
 function RestrictionFields({ entry, index, disabled, onChange, onRemove }: { entry: Restriction; index: number; disabled: boolean; onChange: (patch: Partial<Restriction>) => void; onRemove: () => void }) {
-  return <fieldset disabled={disabled}><legend>Restriction {index + 1} · {entry.geometry ? entry.geometry.type === 'Point' ? 'One location' : entry.reference?.edgeIds ? 'Street stretch' : entry.reference?.blockIds ? 'Street route' : 'Street segment' : 'Written limits — unmapped'}</legend>
+  const kind = entry.geometry?.type === 'Point' ? 'Intersection' : entry.geometry ? 'Mapped location' : 'Written location'
+  const optionsSet = [entry.direction !== 'both' && 'Direction', entry.parkingStartsAt && 'Parking start',
+    entry.sourceUrl && 'Source link', entry.detour && 'Detour', entry.accessNotes && 'Access notes'].filter(Boolean)
+  return <fieldset className="restriction-entry" disabled={disabled}>
+    <legend id={`restriction-${entry.id}`} tabIndex={-1}>Restriction {index + 1}</legend>
+    <p className="restriction-kind">{kind}{entry.status === 'planned' ? '' : ` · ${statusNames[entry.status]}`}</p>
     <label>Location description<input value={entry.label} maxLength={160} onChange={e => onChange({ label: e.target.value })} /></label>
-    <div className="form-grid"><label>Impact<select value={entry.impact} onChange={e => onChange({ impact: e.target.value as Restriction['impact'] })}>{Object.entries(impactNames).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></label><label>Status<select value={entry.status} onChange={e => onChange({ status: e.target.value as Restriction['status'] })}>{Object.entries(statusNames).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></label>
-      <label>Restrictions start<input type="datetime-local" value={entry.startsAt} onChange={e => onChange({ startsAt: e.target.value })} /></label><label>Restrictions end<input type="datetime-local" value={entry.endsAt} onChange={e => onChange({ endsAt: e.target.value })} /></label>
-      <label>No parking from (optional)<input type="datetime-local" value={entry.parkingStartsAt} onChange={e => onChange({ parkingStartsAt: e.target.value })} /></label><label>Direction<select disabled={entry.geometry?.type === 'MultiLineString'} value={entry.direction} onChange={e => onChange({ direction: e.target.value as Restriction['direction'] })}><option value="both">Both directions</option><option value="from_to">Along the reference direction</option><option value="to_from">Against the reference direction</option></select></label>
+    <div className="basic-timing">
+      <label>Impact<select value={entry.impact} onChange={e => onChange({ impact: e.target.value as Restriction['impact'] })}>{Object.entries(impactNames).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></label>
+      <label>Restrictions start<input type="datetime-local" value={entry.startsAt} onChange={e => onChange({ startsAt: e.target.value })} /></label>
+      <label>Restrictions end<input type="datetime-local" value={entry.endsAt} onChange={e => onChange({ endsAt: e.target.value })} /></label>
     </div>
-    <label>Public source URL (optional)<input type="url" maxLength={500} value={entry.sourceUrl} onChange={e => onChange({ sourceUrl: e.target.value })} /></label>
-    <label>Public detour description (optional)<textarea rows={2} maxLength={400} value={entry.detour} onChange={e => onChange({ detour: e.target.value })} /></label>
-    <label>Private access instructions (optional)<textarea rows={2} maxLength={800} value={entry.accessNotes} onChange={e => onChange({ accessNotes: e.target.value })} /></label>
-    <button className="quiet" onClick={onRemove}>Remove restriction {index + 1} from draft</button>
+    <details className="restriction-options">
+      <summary>Advanced restriction options<span className="sr-only"> for restriction {index + 1}</span>
+        {optionsSet.length > 0 && <span className="options-set">{optionsSet.join(', ')}</span>}
+      </summary>
+      <div className="disclosure-body">
+        <div className="form-grid">
+          <label>Status<select value={entry.status} onChange={e => onChange({ status: e.target.value as Restriction['status'] })}>{Object.entries(statusNames).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></label>
+          <label>Direction<select disabled={entry.geometry?.type === 'MultiLineString'} value={entry.direction} onChange={e => onChange({ direction: e.target.value as Restriction['direction'] })}><option value="both">Both directions</option><option value="from_to">Along the reference direction</option><option value="to_from">Against the reference direction</option></select></label>
+        </div>
+        <label>No parking from (optional)<input type="datetime-local" value={entry.parkingStartsAt} onChange={e => onChange({ parkingStartsAt: e.target.value })} /></label>
+        <label>Public source URL (optional)<input type="url" maxLength={500} value={entry.sourceUrl} onChange={e => onChange({ sourceUrl: e.target.value })} /></label>
+        <label>Public detour description (optional)<textarea rows={2} maxLength={400} value={entry.detour} onChange={e => onChange({ detour: e.target.value })} /></label>
+        <label>Private access instructions (optional)<textarea rows={2} maxLength={800} value={entry.accessNotes} onChange={e => onChange({ accessNotes: e.target.value })} /></label>
+        <button className="quiet" onClick={onRemove}>Remove restriction {index + 1} from draft</button>
+      </div>
+    </details>
   </fieldset>
 }
 function Sources({ sources }: { sources: Session['referenceSources'] }) {

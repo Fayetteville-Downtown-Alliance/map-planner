@@ -28,6 +28,7 @@ async function addPracticeRestriction(user: ReturnType<typeof userEvent.setup>) 
 it('saves a real API plan and requires explicit review before a separate publication', async () => {
   const user = userEvent.setup(); render(<App />)
   await addPracticeRestriction(user)
+  await user.click(screen.getByText('Advanced restriction options', { exact: false }))
   await user.type(screen.getByLabelText('Private access instructions (optional)'), 'private delivery details')
   await user.click(screen.getByRole('button', { name: 'Save draft' }))
   await screen.findByText('Draft saved. The published version has not changed.')

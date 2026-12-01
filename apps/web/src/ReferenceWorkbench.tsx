@@ -5,6 +5,8 @@ import { readRegionalRoads } from './api'
 import type { Handles } from './maps/contract'
 
 export function ReferenceWorkbench({ region, plan, focusId, disabled, revision, onChange }: { region: Region; plan: Plan; focusId: string; disabled: boolean; revision: number; onChange(id: string, patch: Partial<Restriction>): void }) {
+  const [mapOpen, setMapOpen] = useState(() => ['geoman', 'maplibre', 'openlayers'].includes(new URLSearchParams(window.location.search).get('map') ?? ''))
+  const [toolsOpen, setToolsOpen] = useState(mapOpen)
   const [engine, setEngine] = useState<Engine>(() => { const value = new URLSearchParams(window.location.search).get('map'); return value === 'geoman' || value === 'maplibre' ? value : 'openlayers' }), [id, setId] = useState('')
   const [start, setStart] = useState('0'), [end, setEnd] = useState('100'), [error, setError] = useState('')
   const [undo, setUndo] = useState<{ id: string; patch: Partial<Restriction> } | null>(null)
@@ -16,8 +18,9 @@ export function ReferenceWorkbench({ region, plan, focusId, disabled, revision, 
   const [retry, setRetry] = useState(0)
   const key = JSON.stringify([region.id, ids, retry])
   const [fetched, setFetched] = useState<{ key: string; roads: Map<string, Road> | null } | null>(null)
+  const editing = mapOpen && toolsOpen
   useEffect(() => {
-    if (!ids) return
+    if (!ids || !editing) return
     const controller = new AbortController()
     void readRegionalRoads(region.id, { ids }, controller.signal).then(({ roads }) => {
       if (!controller.signal.aborted) setFetched({ key, roads: new Map(roads.map(road => [road.id, road])) })
@@ -25,7 +28,7 @@ export function ReferenceWorkbench({ region, plan, focusId, disabled, revision, 
       if (!controller.signal.aborted) setFetched({ key, roads: null })
     })
     return () => controller.abort()
-  }, [ids, key, region.id])
+  }, [ids, key, region.id, editing])
   const source = fetched?.key === key ? fetched : null
   const editable = useMemo(() => plan.entries.flatMap(entry => {
     const road = catalog ? source?.roads?.get(entry.referenceId) : referenceRoadFor(region, entry.referenceId)
@@ -38,7 +41,7 @@ export function ReferenceWorkbench({ region, plan, focusId, disabled, revision, 
   useEffect(reset, [id, entry?.reference, revision])
   useEffect(() => { setUndo(null) }, [revision])
   let preview: { reference: NonNullable<Restriction['reference']>; geometry: NonNullable<Restriction['geometry']> } | null = null
-  if (road && entry && start.trim() && end.trim()) {
+  if (editing && road && entry && start.trim() && end.trim()) {
     try {
       const reference = anchorFor(region, road, Number(start)/100, Number(end)/100)
       preview = { reference, geometry: clippedGeometry(road, reference) }
@@ -54,7 +57,12 @@ export function ReferenceWorkbench({ region, plan, focusId, disabled, revision, 
     }
     setStart(String(Number((limits[0].fraction*100).toFixed(4)))); setEnd(String(Number((limits[1].fraction*100).toFixed(4)))); setError('')
   }
-  return <>
+  return <details className="editor-disclosure" open={mapOpen} onToggle={event => setMapOpen(event.currentTarget.open)}>
+    <summary>Draft map</summary>
+    <div className="disclosure-body">
+    {mapOpen && <PlanMap region={region} plan={displayPlan} engine={engine} focusId={focusId} handles={handles} selectionId={editing ? entry?.id ?? '' : ''} fullReference={editing && catalog ? road : undefined} onHandles={onHandles} />}
+    <details className="map-tools" open={toolsOpen} onToggle={event => setToolsOpen(event.currentTarget.open)}>
+    <summary>Advanced map tools</summary>
     <div className="form-grid"><label>Map renderer<select value={engine} onChange={e => setEngine(e.target.value as Engine)}><option value="maplibre">MapLibre · current viewer</option><option value="geoman">MapLibre + Geoman Free · comparison</option><option value="openlayers">OpenLayers · reference limits</option></select></label>
       <label>Edit reference limits<select value={id} disabled={disabled} onChange={e => setId(e.target.value)}><option value="">View plan without editing limits</option>{editable.map(({ entry }) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}</select></label></div>
     {ids && !source && <p className="hint" role="status">Loading full source segments for reference limits…</p>}
@@ -64,7 +72,6 @@ export function ReferenceWorkbench({ region, plan, focusId, disabled, revision, 
     </div>}
     {catalog && plan.entries.some(item => item.reference && item.reference.datasetVersion !== region.referenceVersion) &&
       <p className="hint">A restriction uses an earlier road catalog edition. Review its saved limits before changing the source.</p>}
-    <PlanMap region={region} plan={displayPlan} engine={engine} focusId={focusId} handles={handles} selectionId={entry?.id ?? ''} fullReference={catalog ? road : undefined} onHandles={onHandles} />
     {road && entry && <fieldset disabled={disabled} className="limit-editor"><legend>Partial limits · {entry.label}</legend>
       <p>Percentages follow the reference’s stored direction, including reversed roads. The curve is retained between both limits. Map changes are previews until you apply them.</p>
       <div className="form-grid"><label>Start along reference (%)<input type="number" min="0" max="100" step="any" value={start} onChange={e => setStart(e.target.value)} /></label><label>End along reference (%)<input type="number" min="0" max="100" step="any" value={end} onChange={e => setEnd(e.target.value)} /></label></div>
@@ -72,5 +79,7 @@ export function ReferenceWorkbench({ region, plan, focusId, disabled, revision, 
       {error && <p role="alert" className="error">{error}</p>}
       <div className="actions"><button onClick={() => { if (!preview) { setError('Enter start and end within 0–100%, with start before end.'); return } setUndo({ id: entry.id, patch: { reference: entry.reference, geometry: entry.geometry } }); onChange(entry.id, preview); setError('') }}>Apply limits to draft</button><button onClick={reset}>Cancel limit preview</button><button disabled={!undo} onClick={() => { if (undo) { onChange(undo.id, undo.patch); setUndo(null); setError('') } }}>Undo last applied limits</button></div>
     </fieldset>}
-  </>
+    </details>
+    </div>
+  </details>
 }
