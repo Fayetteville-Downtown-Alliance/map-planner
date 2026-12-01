@@ -24,3 +24,4 @@ Evidence labels: **source** means inspected code at the recorded revision; **his
 13. [Source-bound GIS implementation decision and executable checks](../implementation/adr-002-source-bound-gis.md)
 
 14. [Cloudflare preview architecture and deployment](../implementation/adr-003-cloudflare-preview.md)
+15. [Regional road references, ingestion and closure geometry](11-regional-road-reference.md)

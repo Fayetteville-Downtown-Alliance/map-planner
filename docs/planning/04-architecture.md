@@ -50,7 +50,7 @@ HTTP API and MCP share typed, versioned operations and application authorization
 
 ## Maps, sources and OSM
 
-Separate basemap rendering from operational road topology. Retain source reference IDs as opaque namespaced identities; never assume a City ID is an OSM way ID. Regional import validates connected roads, crossing/grade-separation handling, duplicates, geometry orientation and source coverage. Dataset upgrades require an explicit migration/crosswalk report; unmatched references remain reviewable text rather than snapping elsewhere.
+Separate basemap rendering from operational road topology. Use the [regional road reference design](11-regional-road-reference.md) for versioned source and graph identity, reviewed continuations, ordered restriction parts, and catalog refreshes. Prototype against a second region before choosing a production spatial backend.
 
 Assess tile/geocoder usage policy, attribution, OSM/database licensing, aerial imagery rights, export rights, source freshness and cost separately. No public community tile/geocoder endpoint is assumed to provide unrestricted production capacity. Do not georeference a diagram by guessing polygon corners.
 
