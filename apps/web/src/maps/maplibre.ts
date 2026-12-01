@@ -1,4 +1,4 @@
-import { Map, NavigationControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl'
+import { LngLatBounds, Map, NavigationControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl'
 import { roadsFor } from '@map-planner/domain'
 import { restrictions, type MapAdapter, type MapOptions, type MapSnapshot } from './contract'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
@@ -11,10 +11,21 @@ export function createMap(options: MapOptions, editing = false): MapAdapter {
     style: { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#edf3f5' } }] },
     attributionControl: false, cooperativeGestures: true })
   map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
-  let disposed = false, loaded = false, geoman: Geoman | undefined, snapshot: MapSnapshot | undefined, previous = '', queue = Promise.resolve()
+  let disposed = false, loaded = false, geoman: Geoman | undefined, snapshot: MapSnapshot | undefined, previous = '', focusedId = '', queue = Promise.resolve()
   const update = () => {
     if (!loaded || disposed || !snapshot) return
     ;(map.getSource('restrictions') as GeoJSONSource).setData(restrictions(snapshot.plan))
+    const { focusId, plan } = snapshot
+    if (focusId && focusId !== focusedId) {
+      const added = plan.entries.find(entry => entry.id === focusId && entry.status !== 'cancelled')?.geometry
+      if (added) {
+        focusedId = focusId
+        const bounds = new LngLatBounds()
+        const positions = added.type === 'Point' ? [added.coordinates] : added.coordinates
+        positions.forEach(point => bounds.extend(point))
+        map.fitBounds(bounds, { padding: 28, maxZoom: 16, duration: 0 })
+      }
+    }
     const next = JSON.stringify([snapshot.selectionId, snapshot.handles])
     if (geoman && next !== previous) {
       previous = next

@@ -1,5 +1,7 @@
 import { anchorFor, clippedGeometry } from './linear-reference'
 export * from './linear-reference'
+import { fayettevilleStreetSpan } from './street-spans'
+export { fayettevilleStreetNames, streetIntersections, streetSpans } from './street-spans'
 import { Temporal } from '@js-temporal/polyfill'
 import { z } from 'zod'
 import fayettevilleStreets from './fayetteville-streets.json'
@@ -79,6 +81,9 @@ export function roadsFor(region: Region): Road[] {
     { id: `${region.id}-point`, label: 'Example Street at Demonstration Avenue', geometry: { type: 'Point', coordinates: [x, y] } },
   ]
 }
+export function referenceRoadFor(region: Region, id: string): Road | undefined {
+  return roadsFor(region).find(road => road.id === id) ?? (isCityRegion(region.id) ? fayettevilleStreetSpan(id) : undefined)
+}
 export function instantFor(value: string, timeZone: string): Temporal.Instant {
   // Reject DST gaps and folds instead of inventing an offset for ambiguous wall time.
   return Temporal.PlainDateTime.from(value).toZonedDateTime(timeZone, { disambiguation: 'reject' }).toInstant()
@@ -105,7 +110,7 @@ export function validatePlan(input: unknown, timeZone: string, region?: Region):
 /** New references are canonical; old whole-reference records must match the pinned fixture. */
 export function validateReference(item: Restriction, region: Region) {
   if (!item.referenceId && !item.reference) return // Unverified independent geometry or written limits.
-  const road = roadsFor(region).find(r => r.id === item.referenceId)
+  const road = referenceRoadFor(region, item.referenceId)
   if (!road) throw new ReferenceError('Unknown or cross-region reference. Keep written limits until reviewed.')
   const expectedAnchor = anchorFor(region, road)
   if (item.reference && (['sourceId', 'datasetVersion', 'featureId', 'measurementCRS'] as const).some(key => item.reference![key] !== expectedAnchor[key])) {

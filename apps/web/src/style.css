@@ -12,3 +12,34 @@ body{overflow-wrap:anywhere}input,select,textarea,.form-grid>label{min-width:0}l
 .limit-editor{margin-bottom:1.5rem}.map-canvas .ol-viewport{touch-action:pan-y}.map-canvas:focus-visible{outline-offset:3px}
 
 .closure-date-form{max-width:32rem}
+
+.restriction-picker { margin: 1rem 0 1.5rem; }
+.picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .85rem 1rem;
+}
+.picker-grid label { position: relative; min-width: 0; }
+.picker-grid select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-inline-end: 2.1rem;
+}
+.picker-grid label::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: 1rem;
+  bottom: 1.28rem;
+  width: .45rem;
+  height: .45rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.picker-route { grid-column: 1 / -1; }
+.picker-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-top: .85rem; }
+@media (max-width: 760px) {
+  .picker-grid { grid-template-columns: minmax(0, 1fr); }
+  .picker-actions button { width: 100%; }
+}

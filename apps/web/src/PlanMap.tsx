@@ -16,12 +16,12 @@ async function startMap(engine: Engine, options: MapOptions, active: () => boole
   return module.createMap(options, engine === 'geoman')
 }
 
-export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', handles = null, selectionId = '', onHandles = () => {} }: { region: Region; plan: MapPlan; engine?: Engine; purpose?: 'draft' | 'publication'; handles?: Handles; selectionId?: string; onHandles?: (points: NonNullable<Handles>) => void }) {
+export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', handles = null, selectionId = '', focusId = '', onHandles = () => {} }: { region: Region; plan: MapPlan; engine?: Engine; purpose?: 'draft' | 'publication'; handles?: Handles; selectionId?: string; focusId?: string; onHandles?: (points: NonNullable<Handles>) => void }) {
   const container = useRef<HTMLDivElement>(null), adapter = useRef<MapAdapter | null>(null)
   const real = region.id === fayettevilleRegionId
   const restrictionsLabel = purpose === 'publication' ? 'Published practice restrictions' : 'Synthetic draft restrictions'
   const callback = useRef(onHandles); callback.current = onHandles
-  const snapshot = useRef({ plan, handles, selectionId }); snapshot.current = { plan, handles, selectionId }
+  const snapshot = useRef({ plan, handles, selectionId, focusId }); snapshot.current = { plan, handles, selectionId, focusId }
   const [failure, setFailure] = useState(''), [ready, setReady] = useState(false)
   useEffect(() => {
     let disposed = false
@@ -43,7 +43,7 @@ export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', 
     }).catch(fail)
     return () => { disposed = true; window.clearTimeout(timeout); adapter.current?.dispose(); adapter.current = null; target.replaceChildren(); target.classList.remove('maplibregl-map') }
   }, [region.id, engine, purpose])
-  useEffect(() => { adapter.current?.update(snapshot.current) }, [plan, handles, selectionId])
+  useEffect(() => { adapter.current?.update(snapshot.current) }, [plan, handles, selectionId, focusId])
   return <figure className="map-figure" data-map-engine={engine} data-map-state={failure ? 'failed' : ready ? 'ready' : 'loading'}>
     <div ref={container} className="map-canvas" role="region" aria-label={`${restrictionsLabel} in ${region.name}`} tabIndex={0} />
     {failure && <p role="status" className="map-fallback">{failure}</p>}
