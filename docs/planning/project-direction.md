@@ -25,3 +25,7 @@ The alpha covers the pinned Fayetteville reference and two synthetic regions, so
 HTTP and MCP are foundation work. The first MCP slice exposes synthetic published reads with the same versioned outcomes as the HTTP API. Scoped machine identity and hosted MCP transport must be verified before the shadow pilot. [API #23](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/23) · [MCP #40](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/40)
 
 With the base established, one developer can own the synthetic planning workflow while the other gathers pilot decisions and reference-source evidence on #2, #7 and #21. Agree on source identifiers and API changes before the work intersects. Record actual owners on the issues. [Roadmap issue #1](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/1) · [Co-coding skill](../../.agents/skills/map-planner-cocoding/SKILL.md)
+
+## Proposed planning expansion
+
+Add vendor placements, cleanup and construction phases, and running or cycling routes to the same map and schedule as street restrictions. Start with one synthetic vendor layout and preserve the DTA closure projection as the compatibility fixture. Review the shared schema with both developers before splitting domain/API/MCP from editor work. [Design and acceptance criteria](12-place-and-time-planning.md) · [Expansion issue #55](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/55)

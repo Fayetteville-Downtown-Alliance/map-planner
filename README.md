@@ -6,7 +6,7 @@ Standalone street-closure planning and engineering GIS integration. The local ap
 
 Publish a saved practice plan, then open Published closures in the same browser to see its map, written restrictions, upcoming dates, and dated GeoJSON. The hosted workspace expires after seven days.
 
-Read the [roadmap](docs/roadmap.md) for DTA parity, downstream integration, and North Carolina and U.S. expansion. The [project direction](docs/planning/project-direction.md) records the current baseline and next work. Use the [co-coding skill](.agents/skills/map-planner-cocoding/SKILL.md) for GitHub issues, reviews and handoffs.
+Read the [roadmap](docs/roadmap.md) for DTA parity, expansion across North Carolina and the U.S., and proposed support for vendor layouts, phased work, and running and cycling routes. The [project direction](docs/planning/project-direction.md) records the current baseline and next work. Use the [co-coding skill](.agents/skills/map-planner-cocoding/SKILL.md) for GitHub issues, reviews and handoffs.
 
 ## Run locally
 

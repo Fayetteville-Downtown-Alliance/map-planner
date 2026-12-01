@@ -1,6 +1,6 @@
 # Map Planner roadmap
 
-Map Planner will become the upstream system for planning, reviewing, and publishing road closures that DTA and other websites display. First match the road-closure workflows DTA relies on, then make the same workflow usable across North Carolina. Expand to other U.S. states as road references, jurisdiction rules, publisher participation, and operating capacity are verified.
+Map Planner will support map-based plans for places, phases, routes, and restrictions. It will become the upstream source for the road closures DTA and other sites display. Match DTA's road-closure workflow first and qualify it across North Carolina, then expand to other states as source coverage and operating capacity are verified.
 
 The working alpha demonstrates road-limit editing on the same downtown Fayetteville reference used by DTA, draft recovery, reviewed publication and withdrawal, and workspace-scoped JSON/GeoJSON. The opt-in DTA-style reader supports day, range, upcoming and GeoJSON queries for synthetic Eastern publications. DTA continues to operate its live closure workflow through parity review and the shadow pilot. [Current project direction](planning/project-direction.md) · [GitHub roadmap](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/1)
 
@@ -17,6 +17,12 @@ The workspace-only **Published closures** page adds a date picker, upcoming date
 | **3. Map Planner upstream for DTA and a second site** | Verify compatibility on existing DTA routes and a second consumer such as Downtown Guide. Rehearse cutover and rollback, then transfer editing authority for approved events. Confirm edits, corrections, and withdrawals reach both sites from one publication. [#32 Upstream adoption](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/32) |
 | **4. North Carolina statewide readiness** | Offer statewide road-reference coverage, support configurable jurisdictions, and prove the workflow in representative NC settings. Publish coverage and freshness separately for road references, participating publishers, and imported advisories. Statewide reference work can begin during the Fayetteville pilot. [#33 North Carolina readiness](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/33) |
 | **5. U.S. expansion** | Onboard additional states using configuration and source adapters, demonstrate inter-state and multi-timezone behavior, and verify operating cost, latency, and recovery against representative workloads. Publish actual service coverage as jurisdictions are added. [#20 Scale and capacity](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/20) |
+
+## Beyond street closures
+
+One plan can show vendor spots along a street or sidewalk, cleanup and construction areas with named time windows, and running or cycling routes with checkpoints. Related restrictions can be planned on the same map. The closure feed continues to describe reviewed traffic impacts.
+
+Start with a synthetic Fayetteville market layout that combines a vendor placement and a closure. Follow with time and work-area phases, then ordered routes. Keep the map visible by default, use typed plan items and shared API/MCP operations, and verify the existing DTA projection with compatibility fixtures. [Planning design and delivery criteria](planning/12-place-and-time-planning.md) · [Tracking issue #55](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/55)
 
 ## API and MCP from the start
 
