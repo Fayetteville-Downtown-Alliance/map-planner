@@ -85,3 +85,54 @@ body{overflow-wrap:anywhere}input,select,textarea,.form-grid>label{min-width:0}l
 .street-limits { margin-top: .9rem; }
 .street-guide-key { border-top: 4px solid #28618c; }
 .continuation-preview button[aria-pressed="true"] { background: var(--brand); color: white; border-color: var(--brand); }
+
+.event-switcher summary { color: var(--ink); }
+.event-count { margin-inline-start: .4rem; color: var(--muted); font-size: .82rem; font-weight: 500; }
+.event-switcher .event-list { margin: .4rem 0 .8rem; }
+.event-heading { margin-bottom: 1.5rem; }
+.event-heading .context { margin-bottom: .35rem; }
+.event-date { margin: 0; color: var(--muted); }
+.restriction-section { min-width: 0; }
+.restriction-heading { justify-content: space-between; align-items: baseline; gap: .5rem; }
+.restriction-heading h2, .restriction-heading .hint { margin: 0; }
+.restriction-composer { margin-top: .7rem; border-block: 1px solid var(--border); }
+.restriction-composer .restriction-picker, .restriction-composer .add-row { margin-block: .4rem 1rem; }
+.restriction-composer summary, .editor-disclosure summary { color: var(--brand); }
+.restriction-composer summary::marker, .editor-disclosure summary::marker { color: var(--muted); }
+.restriction-section .empty-state { margin: .9rem 0 0; padding: .7rem .85rem; }
+.schedule-zone { margin-top: .9rem; }
+.restriction-section .restrictions { margin: 1rem 0 0; }
+.restriction-section .restrictions > li { margin: 0 0 1rem; }
+.restriction-entry { padding-bottom: 0; }
+.restriction-kind { color: var(--muted); font-size: .85rem; margin: -.45rem 0 .8rem; }
+.basic-timing { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem 1rem; margin: .85rem 0 .5rem; }
+.restriction-entry .basic-timing > label + label { margin: 0; }
+.restriction-options summary, .map-tools summary, .route-map summary { color: var(--brand); font-size: .92rem; }
+.options-set { display: block; padding-inline-start: .85rem; color: var(--muted); font-size: .82rem; font-weight: 500; }
+.review-list li div { color: var(--muted); font-size: .88rem; }
+.disclosure-body { padding: .15rem 0 .9rem; }
+.disclosure-body .form-grid { margin-top: 0; }
+.disclosure-body .map-figure { margin-bottom: .6rem; }
+.editor-disclosure { border-top: 1px solid var(--border); }
+.editor-disclosure > summary, .publication > summary { font-size: 1.02rem; }
+.editor-space .save-bar { margin: 1.1rem 0 0; border-bottom: 0; padding: .85rem 0; }
+.draft-feedback:not(:empty) { margin-bottom: .9rem; }
+.draft-feedback > * { margin: .2rem 0 .55rem; }
+.draft-feedback .notice p { margin-bottom: .6rem; }
+.editor-space .publication { padding-top: 0; }
+.text-action { padding: .25rem .15rem; border: 1px solid transparent; background: transparent; color: var(--brand); text-align: start; text-decoration: underline; text-underline-offset: .19em; }
+.route-map { border-top: 1px solid var(--border); }
+.route-map .continuation-preview { margin: 0; }
+.route-map .actions { margin: .15rem 0 .6rem; gap: .5rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (min-width: 761px) and (max-width: 1070px) {
+  .basic-timing { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .basic-timing > label:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .sidebar .event-list { max-height: 16rem; overflow-y: auto; }
+  .event-heading { margin-bottom: 1rem; }
+  .basic-timing { grid-template-columns: minmax(0, 1fr); }
+  .restriction-section .restrictions > li { margin-bottom: .7rem; }
+}

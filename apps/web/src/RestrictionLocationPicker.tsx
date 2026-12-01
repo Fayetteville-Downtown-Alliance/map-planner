@@ -105,7 +105,7 @@ export function RestrictionLocationPicker({ region, roads, disabled, onAdd }: {
       <p>{preview.label}</p>
     </div>}
     <div className="picker-actions">
-      <button type="button" disabled={disabled || (type !== 'written' && !selected)} onClick={() => {
+      <button className="primary" type="button" disabled={disabled || (type !== 'written' && !selected)} onClick={() => {
         onAdd(selected)
         if (type === 'street' && continuation) clearContinuation()
       }}>Add restriction</button>

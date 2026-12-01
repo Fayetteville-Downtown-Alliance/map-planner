@@ -19,10 +19,21 @@ test('synthetic plan saves, recovers its draft, publishes a snapshot and withdra
   const event = await created.json()
   await page.goto(`/?event=${event.id}`)
   await page.getByRole('button', { name: 'Add restriction' }).click()
+  await expect(page.getByText('Restriction 1', { exact: true })).toBeFocused()
+  await expect(page.getByLabel('Restrictions start')).toBeVisible()
+  await expect(page.getByLabel('Restrictions end')).toBeVisible()
+  await expect(page.getByLabel('Impact')).toBeVisible()
+  await expect(page.getByLabel('Private access instructions (optional)')).toBeHidden()
+  await expect(page.locator('.map-figure')).toHaveCount(0)
+  await page.locator('summary', { hasText: 'Advanced restriction options' }).click()
   await page.getByLabel('Private access instructions (optional)').fill('PRIVATE fixture access note')
+  await page.locator('summary', { hasText: 'Advanced restriction options' }).click()
+  await expect(page.getByLabel('Private access instructions (optional)')).toBeHidden()
   await expect(page.getByText('Unsaved draft', { exact: true })).toBeVisible()
   await page.reload()
   await expect(page.getByText('Recovered your unfinished draft on this device.')).toBeVisible()
+  await expect(page.getByLabel('Private access instructions (optional)')).toBeHidden()
+  await page.locator('summary', { hasText: 'Advanced restriction options' }).click()
   await expect(page.getByLabel('Private access instructions (optional)')).toHaveValue('PRIVATE fixture access note')
   await page.getByRole('button', { name: 'Save draft', exact: true }).click()
   await expect(page.getByText('Draft saved. The published version has not changed.')).toBeVisible()
@@ -36,6 +47,7 @@ test('synthetic plan saves, recovers its draft, publishes a snapshot and withdra
   const data = await published.json()
   expect(data.features.some((f: { properties: { eventId: string } }) => f.properties.eventId === event.id)).toBe(true)
   expect(JSON.stringify(data)).not.toContain('PRIVATE')
+  await page.getByText('Advanced plan options', { exact: true }).click()
   await page.getByLabel('Private planning notes').fill('New draft only')
   await page.getByRole('button', { name: 'Save draft', exact: true }).click()
   await expect(page.getByText('Draft saved. The published version has not changed.')).toBeVisible()
@@ -161,7 +173,17 @@ for (const engine of ['maplibre', 'geoman', 'openlayers']) {
       }
       await page.mouse.move(handle.x, handle.y)
       await page.mouse.down()
-      await page.mouse.move(handle.x+12, handle.y-9, { steps: 12 })
+      if (engine === 'geoman') {
+        const paint = () => page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+        // Geoman throttles pointer updates. Send a visible drag across frames before releasing.
+        for (let step = 1; step <= 3; step++) {
+          await paint()
+          await page.mouse.move(handle.x + step * 4, handle.y - step * 3)
+        }
+        await paint()
+      } else {
+        await page.mouse.move(handle.x+12, handle.y-9, { steps: 12 })
+      }
       await page.mouse.up()
       await expect(start).not.toHaveValue('20')
       const gestured = Number(await start.inputValue())
@@ -170,6 +192,7 @@ for (const engine of ['maplibre', 'geoman', 'openlayers']) {
       await page.getByRole('button', { name: 'Cancel limit preview' }).click()
       await expect(start).toHaveValue('20'); await expect(end).toHaveValue('80')
     }
+    await page.locator('summary', { hasText: 'Advanced restriction options' }).click()
     await page.getByLabel('Private access instructions (optional)').fill('PRIVATE GIS fixture')
     await page.getByRole('button', { name: 'Save draft', exact: true }).click()
     await expect(page.getByText('Draft saved. The published version has not changed.')).toBeVisible()

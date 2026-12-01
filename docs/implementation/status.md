@@ -12,6 +12,10 @@ New work starts from `main`. The [hosted preview](https://map-planner-preview.we
 - The loopback Cloudflare MCP Worker exposes `list_regions` and `get_published_closures` against synthetic fixtures. Authenticated hosted integration is tracked in [#40](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/40). [MCP architecture and schemas](adr-004-api-and-mcp.md)
 - Shared organizational publishing, production identity, broader source coverage and the DTA shadow pilot remain open. [Roadmap](../roadmap.md)
 
+### Planner layout
+
+The location picker opens for an empty plan and moves focus to the new restriction after adding it. The basic form exposes location, impact and hours. Native disclosures hold advanced restriction settings, the draft map, reference tools and plan options. The publication review shows saved hours, impact and any early parking limit or direction setting. The design adapts the pattern of keeping common tasks visible and letting people reveal secondary settings. [GOV.UK Details pattern](https://design-system.service.gov.uk/components/details/)
+
 ## Initial implementation record
 
 The first slice was built on `planning/standalone-migration` in November 2026. The sections below describe dated evidence from that work.

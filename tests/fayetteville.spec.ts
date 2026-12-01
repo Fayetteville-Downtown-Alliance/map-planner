@@ -11,11 +11,14 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-test('default root opens the seeded Downtown Fayetteville practice plan on a ready map', async ({ page }) => {
+test('default root opens the downtown location picker with the map available on demand', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1, name: 'Downtown Fayetteville practice plan' })).toBeVisible()
-  await expect(page.getByText('Downtown Fayetteville, NC · 2026-11-20', { exact: true })).toBeVisible()
+  await expect(page.locator('.event-heading .context')).toHaveText('Downtown Fayetteville, NC')
+  await expect(page.locator('.event-heading time')).toHaveText('November 20, 2026')
   await expect(page.getByText('No restrictions are recorded.')).toBeVisible()
+  await expect(page.locator('.map-figure')).toHaveCount(0)
+  await page.getByText('Draft map', { exact: true }).click()
   await expect(page.locator('.map-figure')).toHaveAttribute('data-map-state', 'ready', { timeout: 25_000 })
   await locationField(page, 'Street').click()
   const streets = page.getByRole('listbox', { name: 'Street matches' })
@@ -34,10 +37,11 @@ test('default root opens the seeded Downtown Fayetteville practice plan on a rea
   await expect(intersections.getByRole('option')).toHaveCount(127)
   await intersections.getByRole('option').first().click()
   await page.getByRole('button', { name: 'Add restriction' }).click()
-  await expect(page.getByText('Restriction 1 · One location')).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Restriction 1' }).getByText('Intersection', { exact: true })).toBeVisible()
+  await page.getByText('Add another restriction', { exact: true }).click()
   await page.getByRole('combobox', { name: 'Location type', exact: true }).selectOption('written')
   await page.getByRole('button', { name: 'Add restriction' }).click()
-  await expect(page.getByText('Restriction 2 · Written limits — unmapped')).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Restriction 2' }).getByText('Written location', { exact: true })).toBeVisible()
 })
 
 test('real City street saves with its pinned source anchor and visible attribution', async ({ page, request }) => {
