@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import { fayettevilleStreetNames, streetIntersections, streetSpans, type Road } from '@map-planner/domain'
 
+import { LocationSearch } from './LocationSearch'
+
+const streets = fayettevilleStreetNames.map(name => ({ id: name, label: name }))
+
 type LocationType = 'street' | 'intersection' | 'written'
 
 export function RestrictionLocationPicker({ roads, disabled, onAdd }: {
@@ -31,30 +35,16 @@ export function RestrictionLocationPicker({ roads, disabled, onAdd }: {
         </select>
       </label>
       {type === 'street' && <>
-        <label>Street
-          <select value={street} disabled={disabled} onChange={event => {
-            setStreet(event.target.value); setFrom(''); setTo(''); setRoute('')
-          }}>
-            <option value="">Choose a street</option>
-            {fayettevilleStreetNames.map(name => <option key={name} value={name}>{name}</option>)}
-          </select>
-        </label>
-        <label>From intersection
-          <select value={from} disabled={disabled || !street} onChange={event => {
-            const next = event.target.value
+        <LocationSearch label="Street" placeholder="Search streets" value={street} options={streets} disabled={disabled}
+          onChange={next => { setStreet(next); setFrom(''); setTo(''); setRoute('') }} />
+        <LocationSearch key={`from-${street}`} label="From intersection" placeholder={street ? 'Search cross streets' : 'Choose a street first'}
+          value={from} options={ends} disabled={disabled || !street} onChange={next => {
             setFrom(next); setRoute('')
             if (next === to) setTo('')
-          }}>
-            <option value="">Choose the first end</option>
-            {ends.map(end => <option key={end.id} value={end.id}>{end.label}</option>)}
-          </select>
-        </label>
-        <label>To intersection
-          <select value={to} disabled={disabled || !from} onChange={event => { setTo(event.target.value); setRoute('') }}>
-            <option value="">Choose the other end</option>
-            {ends.filter(end => end.id !== from).map(end => <option key={end.id} value={end.id}>{end.label}</option>)}
-          </select>
-        </label>
+          }} />
+        <LocationSearch key={`to-${street}-${from}`} label="To intersection" placeholder={from ? 'Search cross streets' : 'Choose the first end'}
+          value={to} options={ends.filter(end => end.id !== from)} disabled={disabled || !from}
+          onChange={next => { setTo(next); setRoute('') }} />
         {routes.length > 1 && <label className="picker-route">Route around {street}
           <select value={route} disabled={disabled} onChange={event => setRoute(event.target.value)}>
             <option value="">Choose the affected route</option>
@@ -64,12 +54,9 @@ export function RestrictionLocationPicker({ roads, disabled, onAdd }: {
           </select>
         </label>}
       </>}
-      {type === 'intersection' && <label>Intersection
-        <select value={intersection} disabled={disabled} onChange={event => setIntersection(event.target.value)}>
-          <option value="">Choose an intersection</option>
-          {points.map(point => <option key={point.id} value={point.id}>{point.label.replace(/^Intersection · /, '')}</option>)}
-        </select>
-      </label>}
+      {type === 'intersection' && <LocationSearch label="Intersection" placeholder="Search intersections" value={intersection}
+        options={points.map(point => ({ id: point.id, label: point.label.replace(/^Intersection · /, '') }))}
+        disabled={disabled} onChange={setIntersection} />}
     </div>
     <div className="picker-actions">
       <button type="button" disabled={disabled || (type !== 'written' && !selected)} onClick={() => onAdd(selected)}>Add restriction</button>
