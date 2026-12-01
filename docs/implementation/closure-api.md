@@ -46,6 +46,33 @@ Send either `date` or both range bounds. `include=upcoming` requires a single-da
 
 A reviewed publication stays fixed while the draft changes. Withdrawal removes it from subsequent reads. The reader does not expose private draft or access notes. The OpenAPI discovery document covers health and publication reads. DTA-generated images, publisher URLs, parking inventory, cross-origin sharing, and broader machine access are tracked separately. [Public compatibility #11](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/11) · [Engineering API #23](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/23)
 
-## MCP implementation
+## MCP quickstart
 
-The selected design uses a stateless Cloudflare Worker with `createMcpHandler`, MCP SDK v2, and Streamable HTTP. The first tools are `list_regions` and `get_published_closures`. They will share input schemas, public projections, and authorization checks with the HTTP API. A local Worker prototype verified the transport and tool schema. Product tools and authenticated hosted access are tracked in [MCP issue #40](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/40). [Architecture and schemas](adr-004-api-and-mcp.md) · [Roadmap](../roadmap.md#api-and-mcp-from-the-start)
+From the repository root, run `npm ci --ignore-scripts` and `npm run dev:mcp`. Connect a Streamable HTTP client to `http://127.0.0.1:8791/mcp`. The MCP SDK v2 client is included as a development dependency.
+
+```sh
+node --input-type=module <<'JS'
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+
+const client = new Client({ name: 'map-planner-example', version: '1.0.0' })
+await client.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:8791/mcp')))
+try {
+  const { tools } = await client.listTools()
+  console.log(tools.map(tool => tool.name))
+  const result = await client.callTool({
+    name: 'get_published_closures',
+    arguments: { date: '2030-06-15' },
+  })
+  console.log(result.isError ? result.content : result.structuredContent)
+} finally {
+  await client.close()
+}
+JS
+```
+
+- `list_regions` takes an empty object and reports versioned street reference coverage and regional time zones.
+- `get_published_closures` takes `date` or inclusive `from` and `to` for up to 31 dates. Use `includeUpcoming: true` for single-day JSON or `format: "geojson"` for geometry. Results carry `schemaVersion: "1.0"`, the synthetic mode, an ETag, and the native HTTP response in `data`.
+- A fixed Fayetteville practice publication is present June 15, 2030. Its parking window begins June 14. Use `http://127.0.0.1:8791/api/v1/public/sandbox/closures?date=2030-06-15` to compare the same fixture over HTTP. The MCP sandbox uses no browser session or planner database.
+- The Worker limits request bodies and MCP snapshot data to 128 KiB. Tool errors distinguish invalid selection, oversized results and unavailable reads from successful empty snapshots. Use a shorter query if the result is too large.
+
+Build with `npm run build:mcp` and run `npm run test:mcp` for loopback protocol and HTTP parity checks. The sandbox runs on the Cloudflare Vite Worker runtime and has its own typed config. Hosting the integration with scoped OAuth is the next acceptance step in [MCP issue #40](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/40). [Architecture and schemas](adr-004-api-and-mcp.md)

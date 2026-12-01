@@ -6,7 +6,7 @@ New work starts from `main`. The [hosted preview](https://map-planner-preview.we
 
 - The preview supports source-bound road limits, draft recovery, revision checks, reviewed publication and withdrawal. **Published closures** shows dated maps, written restrictions, upcoming dates and dated GeoJSON. [Latest runtime verification](cloudflare-preview-release.md)
 - The HTTP API supports day, range, upcoming and DTA-style reads. Hosted reads require the browser workspace session. [Closure API quickstart](closure-api.md)
-- The stateless Cloudflare MCP transport has a local prototype. Product tools and authenticated hosted integration are tracked in [#40](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/40). [MCP architecture and schemas](adr-004-api-and-mcp.md)
+- The loopback Cloudflare MCP Worker exposes `list_regions` and `get_published_closures` against synthetic fixtures. Authenticated hosted integration is tracked in [#40](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/40). [MCP architecture and schemas](adr-004-api-and-mcp.md)
 - Shared organizational publishing, production identity, broader source coverage and the DTA shadow pilot remain open. [Roadmap](../roadmap.md)
 
 ## Initial implementation record

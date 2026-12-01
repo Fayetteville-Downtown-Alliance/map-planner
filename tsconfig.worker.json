@@ -8,6 +8,7 @@
   },
   "include": [
     "apps/worker/**/*.ts",
+    "apps/mcp/**/*.ts",
     "cloudflare.config.ts",
     ".cloudflare/types/**/*.d.ts"
   ],

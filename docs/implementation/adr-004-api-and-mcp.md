@@ -1,6 +1,6 @@
 # ADR 004 | HTTP API and Cloudflare-hosted MCP
 
-**Accepted November 30, 2026.** This records the implementation direction for the early integration work in [#23](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/23) and [#40](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/40). The HTTP API works in the synthetic workspace today. The MCP transport was verified in a local Worker proof. Product MCP tools and hosted machine access are implementation work.
+**Accepted November 30, 2026.** This records the implementation direction for the early integration work in [#23](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/23) and [#40](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/40). The HTTP API works in the synthetic workspace today. The first two tools run in a loopback Worker against an isolated synthetic fixture. Hosted machine access is implementation work.
 
 ## Decision
 
@@ -42,3 +42,5 @@ Use wire schema version `1.0` for the initial tool envelope. Advertise read-only
 - The deployed browser preview returns HTTP 200 for same-workspace DTA-style reads and 401 without a workspace session. It has no `/mcp` route. Existing application Durable Objects isolate browser workspaces.
 - In a separate synthetic Worker, `cf` 1.0.0-beta.28 ran the existing Vite Worker toolchain with Agents 0.34.1, MCP client/server 2.4.0 and Zod 4.6.7. The build passed. An actual SDK client negotiated MCP `2025-11-25`, discovered a strict read-only tool and its input/output schemas, received its structured result, and got an error for an extra input field. A foreign browser Origin returned HTTP 403. No MCP session storage or model binding was configured.
 - The published OAuth provider 1.4.0 exports `OAuthResourceServer` and `OAuthAuthorizationServer`. The local transport proof did not exercise hosted OAuth, cross-tenant permissions, or Map Planner's real publication reader. Those remain release checks.
+
+The loopback Worker and HTTP fixture are available through [the MCP quickstart](closure-api.md#mcp-quickstart). The root preview deployment and the local MCP Worker have separate typed configurations.

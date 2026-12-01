@@ -58,7 +58,7 @@ curl -fsS 'http://127.0.0.1:8788/api/v1/public/sandbox/closures?date=2026-11-19&
 
 [Closure API quickstart](docs/implementation/closure-api.md) covers the supported query combinations, DTA-style mode, OpenAPI discovery, and ETag handling.
 
-The first planned MCP tools are `list_regions` and `get_published_closures`. The selected transport is a stateless Cloudflare Worker built with the repo's `cf` workflow and shared API schemas. The local transport proof is complete. Product tools and scoped hosted access are open in [MCP issue #40](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/40). [MCP architecture and schemas](docs/implementation/adr-004-api-and-mcp.md)
+Run `npm run dev:mcp` to start the read-only MCP Worker at `http://127.0.0.1:8791/mcp`. It exposes `list_regions` and `get_published_closures` over Streamable HTTP using a fixed synthetic fixture. `npm run test:mcp` checks actual tool calls against the same HTTP snapshots. Hosted MCP and scoped machine access remain open in [MCP issue #40](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/40). [MCP quickstart](docs/implementation/closure-api.md#mcp-quickstart) · [Architecture and schemas](docs/implementation/adr-004-api-and-mcp.md)
 
 ## Fayetteville street reference
 

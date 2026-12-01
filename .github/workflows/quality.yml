@@ -25,6 +25,8 @@ jobs:
         run: node --input-type=module -e "import {writeFileSync} from 'node:fs'; import {randomBytes} from 'node:crypto'; writeFileSync('.dev.vars', 'PREVIEW_SESSION_KEY='+randomBytes(32).toString('hex'), {mode:0o600})"
       - run: npm run build:worker
       - run: npm run test:worker
+      - run: npm run build:mcp
+      - run: npm run test:mcp
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
