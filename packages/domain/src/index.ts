@@ -123,7 +123,13 @@ export function validateReference(item: Restriction, region: Region) {
 }
 export type EventRecord = EventInput & { id: string; organizationId: string; revision: number; plan: Plan; publication: Publication | null }
 export type Publication = { version: number; publishedAt: string; plan: Plan }
-export type PublicRestriction = Omit<Restriction, 'accessNotes'> & { startsAtUtc: string; endsAtUtc: string; parkingStartsAtUtc: string | null }
+export const publicRestrictionSchema = z.object({
+  ...restrictionSchema.omit({ accessNotes: true }).shape,
+  startsAtUtc: z.iso.datetime(),
+  endsAtUtc: z.iso.datetime(),
+  parkingStartsAtUtc: z.iso.datetime().nullable(),
+})
+export type PublicRestriction = z.infer<typeof publicRestrictionSchema>
 export function publicRestriction(item: Restriction, timeZone: string): PublicRestriction {
   // Explicit public field selection. New private fields do not leak by default.
   return { id: item.id, label: item.label, referenceId: item.referenceId, geometry: item.geometry, ...(item.reference ? { reference: item.reference } : {}),
@@ -139,7 +145,20 @@ export function onDay(item: Restriction, date: string, timeZone: string): boolea
   const earliest = instantFor(item.parkingStartsAt || item.startsAt, timeZone)
   return item.status !== 'cancelled' && Temporal.Instant.compare(earliest, end) < 0 && Temporal.Instant.compare(instantFor(item.endsAt, timeZone), start) > 0
 }
-export type PublicEvent = { id: string; title: string; date: string; regionId: string; timeZone: string; publicationVersion: number; publishedAt: string; entries: PublicRestriction[] }
+export const publicEventSchema = z.object({
+  ...eventInputSchema.shape,
+  id: z.string(),
+  timeZone: z.string(),
+  publicationVersion: z.number().int().nonnegative(),
+  publishedAt: z.iso.datetime(),
+  entries: z.array(publicRestrictionSchema),
+})
+export type PublicEvent = z.infer<typeof publicEventSchema>
+export const publicClosureDaySchema = z.object({ date: day, events: z.array(publicEventSchema) })
+export const publicClosureOverviewSchema = publicClosureDaySchema.extend({
+  mode: z.literal('synthetic'),
+  upcoming: z.array(publicClosureDaySchema),
+})
 export function publicEvents(events: EventRecord[], date?: string): PublicEvent[] {
   return events.flatMap(event => {
     const region = regions.find(r => r.id === event.regionId)

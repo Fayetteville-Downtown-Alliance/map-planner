@@ -1,51 +1,25 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { ReferenceError, day, eventInputSchema, publicEvents, geoJSON, regions, roadsFor } from '@map-planner/domain'
+import { ReferenceError, eventInputSchema, regions, roadsFor } from '@map-planner/domain'
 import { inspectLayer, referenceSources } from '@map-planner/gis'
 import { PlannerStore, StoreError } from './planner-store'
-import { publicClosureOverview, publicClosureRange } from './public-closure-range'
+import { closureQuerySchema, closureSnapshotResponse, readPublishedClosures } from './closure-reader'
 import { publicDtaClosureResponse } from './public-dta-closures'
 
 const operationIdSchema = z.string().uuid()
 const revisionSchema = z.number().int().nonnegative()
-const maxRangeDays = 31
-const closureQuerySchema = z.object({
-  date: day.optional(), from: day.optional(), to: day.optional(), format: z.enum(['json', 'geojson']).optional(), include: z.literal('upcoming').optional(),
-  contract: z.literal('dta').optional(),
-}).strict().superRefine(({ date, from, to, format, include, contract }, context) => {
-  if (contract !== undefined && include !== undefined) {
-    context.addIssue({ code: 'custom', path: ['include'], message: 'contract=dta cannot be combined with include. Day JSON already includes upcoming dates.' })
-  }
-  if (include !== undefined && contract === undefined) {
-    if (date === undefined) context.addIssue({ code: 'custom', path: ['include'], message: 'Send date with include=upcoming.' })
-    if (from !== undefined || to !== undefined) context.addIssue({ code: 'custom', path: ['include'], message: 'include=upcoming cannot be combined with a range.' })
-    if (format === 'geojson') context.addIssue({ code: 'custom', path: ['include'], message: 'include=upcoming is available for JSON only.' })
-  }
-  if (from === undefined && to === undefined) return
-  if (from === undefined || to === undefined) {
-    context.addIssue({ code: 'custom', path: [from === undefined ? 'from' : 'to'], message: 'Send both from and to.' })
-    return
-  }
-  if (date !== undefined) context.addIssue({ code: 'custom', path: ['date'], message: 'Choose a date or a range.' })
-  const duration = Date.parse(to) - Date.parse(from)
-  if (duration < 0) context.addIssue({ code: 'custom', path: ['to'], message: 'The range end must be on or after its start.' })
-  if (duration / 86_400_000 + 1 > maxRangeDays) {
-    context.addIssue({ code: 'custom', path: ['to'], message: `Range is limited to ${maxRangeDays} days inclusive.` })
-  }
-})
+const closureParameters = z.toJSONSchema(closureQuerySchema).properties!
+const dateParameter = {
+  type: 'string',
+  format: 'date',
+  pattern: z.toJSONSchema(closureQuerySchema.shape.date.unwrap()).pattern,
+}
 const easternFormatter = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' })
 const currentEasternDate = (now = new Date()) => {
   const parts = Object.fromEntries(easternFormatter.formatToParts(now).map(part => [part.type, part.value]))
   return `${parts.year}-${parts.month}-${parts.day}`
-}
-const etagMatches = (header: string | undefined, etag: string) => {
-  if (!header) return false
-  return header.split(',').some(part => {
-    const candidate = part.trim()
-    return candidate === '*' || candidate.replace(/^W\//, '') === etag
-  })
 }
 export function createApp(store: PlannerStore, options: { sandbox: boolean; fetcher?: typeof fetch; hostedPreview?: boolean; buildRevision?: string }) {
   if (!options.sandbox) throw new Error('Only the local synthetic sandbox is supported. Production authentication is not implemented.')
@@ -121,19 +95,10 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
         console.error('[map-planner] Closure feed failed', { name: error instanceof Error ? error.name : 'Error' })
         return c.json({ success: false, error: 'Road closure details are unavailable right now.' }, 503)
       }
-    } else if (query.include === 'upcoming' && query.date !== undefined) {
-      payload = publicClosureOverview(store.list('sandbox'), query.date)
-    } else if (query.from !== undefined && query.to !== undefined) {
-      payload = publicClosureRange(store.list('sandbox'), query.from, query.to, query.format === 'geojson' ? 'geojson' : 'json')
     } else {
-      const events = publicEvents(store.list('sandbox'), query.date)
-      payload = query.format === 'geojson' ? geoJSON(events) : { mode: 'synthetic', date: query.date ?? null, events }
+      payload = readPublishedClosures(store.list('sandbox'), query)
     }
-    const content = JSON.stringify(payload)
-    const etag = `"${createHash('sha256').update(content).digest('hex')}"`
-    c.header('ETag', etag)
-    if (etagMatches(c.req.header('If-None-Match'), etag)) return c.body(null, 304)
-    return c.body(content, 200, { 'Content-Type': query.format === 'geojson' ? 'application/geo+json; charset=utf-8' : 'application/json; charset=utf-8' })
+    return closureSnapshotResponse(c, payload, query.format)
   })
   const inspections: number[] = []
   app.get('/api/v1/reference-sources/:source/metadata', async c => {
@@ -153,12 +118,12 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
       '/api/health': { get: { responses: { '200': { description: 'Sandbox health and outbound-delivery state.' } } } },
       '/api/v1/public/{org}/closures': { get: { parameters: [
         { name: 'org', in: 'path', required: true, schema: { type: 'string', const: 'sandbox' } },
-        { name: 'date', in: 'query', schema: { type: 'string', format: 'date' } },
-        { name: 'from', in: 'query', description: 'Inclusive range start (YYYY-MM-DD). Use from and to together in place of date.', schema: { type: 'string', format: 'date' } },
-        { name: 'to', in: 'query', description: 'Inclusive range end (YYYY-MM-DD). The range may span up to 31 calendar dates.', schema: { type: 'string', format: 'date' } },
-        { name: 'format', in: 'query', schema: { type: 'string', enum: ['json', 'geojson'] } },
-        { name: 'include', in: 'query', description: 'Use upcoming with date and JSON output to include up to six later dates with published restrictions, in ascending order.', schema: { type: 'string', enum: ['upcoming'] } },
-        { name: 'contract', in: 'query', description: 'Use dta for the synthetic Eastern-region preview envelope. Supply date or from/to. With neither, the selected date is today in New York. Day JSON includes upcoming dates automatically. Geometry uses the City street reference, synthetic fixtures or an unmapped location.', schema: { type: 'string', enum: ['dta'] } },
+        { name: 'date', in: 'query', schema: dateParameter },
+        { name: 'from', in: 'query', description: 'Inclusive range start (YYYY-MM-DD). Use from and to together in place of date.', schema: dateParameter },
+        { name: 'to', in: 'query', description: 'Inclusive range end (YYYY-MM-DD). The range may span up to 31 calendar dates.', schema: dateParameter },
+        { name: 'format', in: 'query', schema: closureParameters.format },
+        { name: 'include', in: 'query', description: 'Use upcoming with date and JSON output to include up to six later dates with published restrictions, in ascending order.', schema: closureParameters.include },
+        { name: 'contract', in: 'query', description: 'Use dta for the synthetic Eastern-region preview envelope. Supply date or from/to. With neither, the selected date is today in New York. Day JSON includes upcoming dates automatically. Geometry uses the City street reference, synthetic fixtures or an unmapped location.', schema: closureParameters.contract },
       ], responses: {
         '200': { description: 'Published synthetic restrictions with Point, LineString or null geometry and local and UTC times. With contract=dta, the response carries api_version dta-preview-1, mode synthetic, timezone America/New_York, publisher and scope metadata (top level in JSON, in metadata with from/to in GeoJSON) and uses stable event:restriction ids. With include=upcoming, JSON includes the selected date and the next dates with published restrictions. Range JSON includes every requested day, including empty days. Range GeoJSON includes the bounds in metadata and one feature per restriction.' },
         '304': { description: 'Reuse the previous response when an exact, weak, list or wildcard If-None-Match validator matches.' },
