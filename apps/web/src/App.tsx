@@ -116,6 +116,8 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
   const dirty = JSON.stringify(plan) !== JSON.stringify(event.plan)
   const conflict = baseRevision !== event.revision || error.includes('elsewhere')
   const activeRestrictions = plan.entries.filter(entry => entry.status !== 'cancelled').length
+  const savedRestrictions = event.plan.entries.filter(entry => entry.status !== 'cancelled')
+  const startingEmpty = !dirty && !pending && !plan.entries.length && event.revision === 0
   useEffect(() => {
     if (!focusNew.current) return
     document.getElementById(`restriction-${focusNew.current}`)?.focus()
@@ -172,7 +174,7 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
       <div><p className="context">{region.name}</p><h1>{event.title}</h1>
         <p className="event-date"><time dateTime={event.date}>{eventDay.format(new Date(event.date))}</time></p>
       </div>
-      <span className="state-label">{dirty ? 'Unsaved draft' : `Saved revision ${event.revision}`}</span>
+      <span className="state-label">{dirty ? 'Unsaved draft' : event.revision === 0 ? 'New draft' : `Saved revision ${event.revision}`}</span>
     </div>
     {storageError && <p role="alert" className="error">{storageError}</p>}
     {pending && <section className="recovery"><h2>Check the last operation</h2>
@@ -205,19 +207,19 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
       }} /></li>)}</ol>
     </section>
 
-    <div className="save-bar">
+    {!startingEmpty && <div className="save-bar">
       <button className="primary" disabled={!editable || !dirty} onClick={() => void perform('save')}>{busy ? 'Working…' : 'Save draft'}</button>
       <span>{dirty ? 'Your draft is kept on this device.' : 'Draft matches the saved plan.'}</span>
-    </div>
+    </div>}
     <div className="draft-feedback">
       {error && <p role="alert" className="error">{error}</p>}
       {notice && <p role="status" className="notice">{notice}</p>}
       {conflict && <div className="notice"><p>Your draft started at revision {baseRevision}; the saved event is revision {event.revision}. Compare before applying it.</p>{compare}</div>}
     </div>
     {latest && <section className="comparison"><h2>Saved revision {latest.revision}</h2><p>Your draft has {plan.entries.length} restrictions; the server has {latest.plan.entries.length}.</p><ul>{latest.plan.entries.map(e => <li key={e.id}>{e.label}: {e.startsAt} to {e.endsAt}</li>)}</ul><p>Keeping your draft against this revision can replace someone else’s changes on the next save. Review the differences first.</p><div className="actions"><button disabled={busy || !!pending} onClick={() => { setEvent(latest); onSaved(latest); setBaseRevision(latest.revision); setLatest(null); setNotice('Latest revision loaded as the comparison base. Your draft is unchanged.') }}>Keep my draft against revision {latest.revision}</button><button disabled={busy || !!pending} onClick={() => { adopt(latest); setNotice('Loaded the saved plan and discarded this device draft.') }}>Discard my draft and load saved plan</button></div></section>}
-    <details className="publication"><summary>Review and publish a saved plan</summary><p>{event.publication ? `Published version ${event.publication.version} stays unchanged while you edit a draft.` : 'No version is published. Review the saved plan before enabling its public API.'}</p>
+    {(savedRestrictions.length > 0 || event.publication) && <details className="publication"><summary>Review and publish a saved plan</summary><p>{event.publication ? `Published version ${event.publication.version} stays unchanged while you edit a draft.` : 'Review the saved plan before publishing.'}</p>
       {dirty && <p className="notice">Save your draft before reviewing it for publication.</p>}
-      <ul className="review-list">{event.plan.entries.filter(e => e.status !== 'cancelled').map(e => <li key={e.id}>
+      <ul className="review-list">{savedRestrictions.map(e => <li key={e.id}>
         <strong>{e.label}</strong>
         <div>{impactNames[e.impact]} · {statusNames[e.status]}</div>
         <div>{e.startsAt.replace('T', ' ')} to {e.endsAt.replace('T', ' ')} ({region.timeZone})</div>
@@ -226,11 +228,11 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
         {e.detour && <div>{e.detour}</div>}
       </li>)}</ul>
       <label className="checkbox"><input type="checkbox" checked={reviewed} disabled={dirty || busy || !!pending} onChange={e => setReviewed(e.target.checked)} />I checked the saved locations, time windows and status.</label>
-      <div className="actions"><button className="primary" disabled={!reviewed || dirty || busy || !!pending || !event.plan.entries.some(e => e.status !== 'cancelled')} onClick={() => void perform('publish')}>Publish reviewed saved plan</button>
+      <div className="actions"><button className="primary" disabled={!reviewed || dirty || busy || !!pending || !savedRestrictions.length} onClick={() => void perform('publish')}>Publish reviewed saved plan</button>
         {event.publication && <button disabled={busy || !!pending || dirty} onClick={() => void perform('withdraw')}>Withdraw publication</button>}
       </div><p className="hint">Publication sends no emails and makes no navigation-provider submissions.</p>
       {event.publication && <a className="download-link" href="/api/v1/public/sandbox/closures?format=geojson" target="_blank" rel="noreferrer">Open published workspace GeoJSON</a>}
-    </details>
+    </details>}
     <ReferenceWorkbench region={region} plan={plan} focusId={focusId} disabled={!editable} revision={event.revision} onChange={change} />
     <details className="editor-disclosure plan-options">
       <summary>Advanced plan options</summary>

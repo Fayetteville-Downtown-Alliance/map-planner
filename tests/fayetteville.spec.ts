@@ -17,6 +17,8 @@ test('default root opens the downtown location picker with the map available on 
   await expect(page.locator('.event-heading .context')).toHaveText('Downtown Fayetteville, NC')
   await expect(page.locator('.event-heading time')).toHaveText('November 20, 2026')
   await expect(page.getByText('No restrictions are recorded.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save draft' })).toHaveCount(0)
+  await expect(page.getByText('Review and publish a saved plan', { exact: true })).toHaveCount(0)
   await expect(page.locator('.map-figure')).toHaveCount(0)
   await page.getByText('Draft map', { exact: true }).click()
   await expect(page.locator('.map-figure')).toHaveAttribute('data-map-state', 'ready', { timeout: 25_000 })
