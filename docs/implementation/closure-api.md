@@ -46,7 +46,7 @@ Send either `date` or both range bounds. `include=upcoming` requires a single-da
 
 A reviewed publication stays fixed while the draft changes. Withdrawal removes it from subsequent reads. The reader does not expose private draft or access notes. The OpenAPI discovery document covers health and publication reads. DTA-generated images, publisher URLs, parking inventory, cross-origin sharing, and broader machine access are tracked separately. [Public compatibility #11](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/11) · [Engineering API #23](https://github.com/Fayetteville-Downtown-Alliance/map-planner/issues/23)
 
-For a reviewed continuation, `reference.blockIds` in native JSON and `sourceBlockIds` in native GeoJSON identify the ordered City blocks of the source reference. The dataset version and fractions identify the exact limits. Approaches-only and whole-roundabout coverage can use a native MultiLineString. The DTA JSON preview keeps one closure record. DTA GeoJSON emits each component as a LineString with a stable `:part-N` feature ID suffix and the same `closure_id` for grouping.
+For a reviewed continuation, `reference.blockIds` in native JSON and `sourceBlockIds` in native GeoJSON identify the ordered City blocks of the source reference. These IDs describe the complete source reference. Use the geometry for the covered limits after trimming a line. Approaches-only and whole-roundabout coverage can use a native MultiLineString. The DTA JSON preview keeps one closure record. DTA GeoJSON emits each component as a LineString with a stable `:part-N` feature ID suffix and the same `closure_id` for grouping.
 
 ## MCP quickstart
 

@@ -63,7 +63,8 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
       sourceBlockIds: ['city-2770', 'city-2771', 'city-2772', 'city-7894'], geometryStatus: 'source-bound-city-reference',
     },
   })
-  const dtaGeo = await context.request.get('/api/v1/public/sandbox/closures?contract=dta&format=geojson')
+  const day = (await (await context.request.get('/api/v1/public/sandbox/closures')).json()).events[0].date as string
+  const dtaGeo = await context.request.get(`/api/v1/public/sandbox/closures?contract=dta&format=geojson&date=${day}`)
   expect(dtaGeo.status()).toBe(200)
   const sheets = (await dtaGeo.json()).features
   expect(sheets).toHaveLength(2)
@@ -73,7 +74,6 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
   expect(sheets.map((feature: { geometry: { coordinates: unknown } }) => feature.geometry.coordinates)).toEqual(snapshot.features[0].geometry.coordinates)
   expect(new Set(sheets.map((feature: { properties: { closure_id: string } }) => feature.properties.closure_id)).size).toBe(1)
   expect(JSON.stringify(snapshot)).not.toContain('PRIVATE')
-  const day = (await (await context.request.get('/api/v1/public/sandbox/closures')).json()).events[0].date as string
   const dayPage = await context.newPage()
   try {
     const draftReads: string[] = []

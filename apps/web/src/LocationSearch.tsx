@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 
-export type LocationOption = { id: string; label: string }
+export type LocationOption = { id: string; label: string; keywords?: string }
 
 const abbreviations = new Map([
   ['st', 'street'], ['ave', 'avenue'], ['blvd', 'boulevard'], ['rd', 'road'],
@@ -23,7 +23,10 @@ function matchingLocations(options: LocationOption[], query: string) {
     const label = searchTerms(option.label).join(' ')
     if (label === phrase) exact.push(option)
     else if (label.startsWith(phrase)) prefix.push(option)
-    else if (terms.every(term => label.includes(term))) partial.push(option)
+    else {
+      const searchable = option.keywords ? `${label} ${searchTerms(option.keywords).join(' ')}` : label
+      if (terms.every(term => searchable.includes(term))) partial.push(option)
+    }
   }
   return [...exact, ...prefix, ...partial]
 }

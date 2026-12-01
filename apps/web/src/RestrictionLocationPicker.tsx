@@ -28,7 +28,10 @@ export function RestrictionLocationPicker({ region, roads, disabled, onAdd }: {
     { id: 'use-original-street', label: `Use ${street} endpoints` },
     ...continuation.endpoints,
   ] : [
-    ...continuations.map(link => ({ id: `continue-${link.id}`, label: `Continue onto ${link.destination} via ${link.at}` })),
+    ...continuations.map(link => ({
+      id: `continue-${link.id}`, label: `Continue onto ${link.destination} via ${link.at}`,
+      keywords: link.id === 'market-square' ? 'Market House' : undefined,
+    })),
     ...ends.filter(end => end.id !== from),
   ]
   const routes = continuation ? continuationSpans(continuation.id, from, to) : streetSpans(street, from, to)

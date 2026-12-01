@@ -35,6 +35,10 @@ test('keeps each Market Square coverage choice tied to its exact City blocks in 
     expect(route.road.blockIds).toEqual([...options[index].road.blockIds!].reverse())
     expect(route.road.geometry.coordinates).toEqual([...options[index].road.geometry.coordinates].reverse())
   }
+  expect(reversed[2].road.blockIds).toEqual(['city-7894', 'city-59', 'city-58', 'city-61', 'city-62', 'city-2772', 'city-2771', 'city-2770'])
+  expect(reversed[3].road.blockIds).toEqual([...approaches].reverse())
+  expect(reversed[3].road.geometry.coordinates).toEqual([...only.geometry.coordinates]
+    .reverse().map(part => [...part].reverse()))
   expect(streetContinuations('Person St', person)[0].destination).toBe('Hay St')
 })
 
