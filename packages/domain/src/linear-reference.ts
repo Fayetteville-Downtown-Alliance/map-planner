@@ -9,9 +9,9 @@ export const measurementCRS = (region: Region) => region.id === 'demo-east' || r
 export const projectPosition = (point: number[], crs: string): [number, number] => proj4('EPSG:4326', crs, point) as [number, number]
 export const unprojectPosition = (point: number[], crs: string): [number, number] => proj4(crs, 'EPSG:4326', point) as [number, number]
 export const metresPerUnit = (crs: string) => crs === 'EPSG:2264' ? 1200 / 3937 : 1
-export type ReferenceAnchor = { sourceId: string; datasetVersion: string; featureId: string; measurementCRS: 'EPSG:2264' | 'EPSG:32610'; startFraction: number; endFraction: number }
+export type ReferenceAnchor = { sourceId: string; datasetVersion: string; featureId: string; measurementCRS: 'EPSG:2264' | 'EPSG:32610'; startFraction: number; endFraction: number; blockIds?: string[] }
 export function anchorFor(region: Region, road: Road, startFraction = 0, endFraction = 1): ReferenceAnchor {
-  return { sourceId: region.id === fayettevilleRegionId ? fayettevilleSourceId : `synthetic-${region.id}`, datasetVersion: region.referenceVersion, featureId: road.id, measurementCRS: measurementCRS(region), startFraction, endFraction }
+  return { sourceId: region.id === fayettevilleRegionId ? fayettevilleSourceId : `synthetic-${region.id}`, datasetVersion: region.referenceVersion, featureId: road.id, measurementCRS: measurementCRS(region), startFraction, endFraction, ...(road.blockIds ? { blockIds: road.blockIds } : {}) }
 }
 function measured(road: Road, crs: string) {
   if (road.geometry.type !== 'LineString') throw new Error('Reference limits need a line.')
@@ -29,6 +29,7 @@ export function clippedGeometry(road: Road, anchor: ReferenceAnchor): NonNullabl
     return road.geometry
   }
   if (start === 0 && end === 1) return road.geometry
+  if (road.geometry.type === 'MultiLineString') throw new Error('Multiple road sections use the full reviewed limits.')
   const { points, lengths, total } = measured(road, anchor.measurementCRS)
   const at = (fraction: number): [number, number] => {
     let remaining = fraction * total

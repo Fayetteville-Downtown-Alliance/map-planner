@@ -1,5 +1,5 @@
 import {
-  fayettevilleReference, geometrySchema, isCityRegion, publicClosureDaySchema,
+  fayettevilleReference, geometryParts, geometrySchema, isCityRegion, publicClosureDaySchema,
   publicClosureOverviewSchema, publicRestrictionSchema, regions, roadsFor, type EventRecord,
 } from '@map-planner/domain'
 import { McpServer } from '@modelcontextprotocol/server'
@@ -50,6 +50,7 @@ const geoJsonSnapshot = z.object({
       sourceId: z.string().nullable(),
       datasetVersion: z.string().nullable(),
       featureId: z.string().nullable(),
+      sourceBlockIds: z.array(z.string()).optional(),
       measurementCRS: z.string().nullable(),
       startFraction: z.number().nullable(),
       endFraction: z.number().nullable(),
@@ -72,8 +73,7 @@ const snapshotOutput = wireEnvelope.extend({
 
 const envelope = { schemaVersion: '1.0', mode: 'synthetic' } as const
 const regionCoverage = regions.map(region => {
-  const positions = roadsFor(region).flatMap(({ geometry }) =>
-    geometry.type === 'Point' ? [geometry.coordinates] : geometry.coordinates)
+  const positions = roadsFor(region).flatMap(({ geometry }) => geometryParts(geometry).flat())
   const longitude = positions.map(([x]) => x)
   const latitude = positions.map(([, y]) => y)
   const city = isCityRegion(region.id)

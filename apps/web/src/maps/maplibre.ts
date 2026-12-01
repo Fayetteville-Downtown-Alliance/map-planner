@@ -1,5 +1,5 @@
 import { LngLatBounds, Map, NavigationControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl'
-import { roadsFor } from '@map-planner/domain'
+import { geometryParts, roadsFor } from '@map-planner/domain'
 import { restrictions, type MapAdapter, type MapOptions, type MapSnapshot } from './contract'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -21,7 +21,7 @@ export function createMap(options: MapOptions, editing = false): MapAdapter {
       if (added) {
         focusedId = focusId
         const bounds = new LngLatBounds()
-        const positions = added.type === 'Point' ? [added.coordinates] : added.coordinates
+        const positions = geometryParts(added).flat()
         positions.forEach(point => bounds.extend(point))
         map.fitBounds(bounds, { padding: 28, maxZoom: 16, duration: 0 })
       }
@@ -47,7 +47,7 @@ export function createMap(options: MapOptions, editing = false): MapAdapter {
     map.addSource('reference', { type: 'geojson', data: { type: 'FeatureCollection', features: roadsFor(options.region).map(r => ({ type: 'Feature', id: r.id, geometry: r.geometry, properties: {} })) } })
     map.addLayer({ id: 'reference-line', type: 'line', source: 'reference', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#9aaeb5', 'line-width': 6 } })
     map.addSource('restrictions', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
-    map.addLayer({ id: 'restriction-line', type: 'line', source: 'restrictions', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#b83f27', 'line-width': 8, 'line-dasharray': [2, 1] } })
+    map.addLayer({ id: 'restriction-line', type: 'line', source: 'restrictions', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': '#b83f27', 'line-width': 8, 'line-dasharray': [2, 1] } })
     map.addLayer({ id: 'restriction-point', type: 'circle', source: 'restrictions', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#b83f27', 'circle-radius': 10, 'circle-stroke-width': 3, 'circle-stroke-color': '#fff' } })
     loaded = true; update()
     if (!editing) { options.onReady(); return }

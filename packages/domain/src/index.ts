@@ -1,7 +1,7 @@
 import { anchorFor, clippedGeometry } from './linear-reference'
 export * from './linear-reference'
-import { fayettevilleStreetSpan } from './street-spans'
-export { fayettevilleStreetNames, streetIntersections, streetSpans } from './street-spans'
+import { fayettevilleContinuationSpan, fayettevilleStreetSpan } from './street-spans'
+export { continuationSpans, fayettevilleStreetNames, streetContinuations, streetIntersections, streetSpans } from './street-spans'
 import { Temporal } from '@js-temporal/polyfill'
 import { z } from 'zod'
 import fayettevilleStreets from './fayetteville-streets.json'
@@ -16,17 +16,24 @@ const sourceUrl = z.union([z.literal(''), z.url().refine(value => {
   return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password
 }, 'Use a public HTTP or HTTPS URL without credentials.')])
 const position = z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)])
+const lineCoordinates = z.array(position).min(2).max(2000)
 export const geometrySchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('Point'), coordinates: position }).strict(),
-  z.object({ type: z.literal('LineString'), coordinates: z.array(position).min(2).max(2000) }).strict(),
+  z.object({ type: z.literal('LineString'), coordinates: lineCoordinates }).strict(),
+  z.object({ type: z.literal('MultiLineString'), coordinates: z.array(lineCoordinates).min(2).max(3) }).strict(),
 ]).nullable()
 export type Geometry = z.infer<typeof geometrySchema>
+export function geometryParts(geometry: NonNullable<Geometry>): [number, number][][] {
+  if (geometry.type === 'MultiLineString') return geometry.coordinates
+  return [geometry.type === 'Point' ? [geometry.coordinates] : geometry.coordinates]
+}
 
 export class ReferenceError extends Error {}
 export const referenceAnchorSchema = z.object({
   sourceId: identifier, datasetVersion: identifier, featureId: identifier,
   measurementCRS: z.enum(['EPSG:2264', 'EPSG:32610']),
   startFraction: z.number().min(0).max(1), endFraction: z.number().min(0).max(1),
+  blockIds: z.array(identifier).min(2).max(32).optional(),
 }).strict()
 export const restrictionSchema = z.object({
   id: identifier, label: z.string().trim().min(2).max(160),
@@ -58,7 +65,7 @@ export const regions: Region[] = [
   { id: 'demo-west', name: 'Pacific demonstration region', timeZone: 'America/Los_Angeles', center: [-122.33, 47.605], referenceVersion: 'synthetic-v1' },
   { id: fayettevilleRegionId, name: 'Downtown Fayetteville, NC', timeZone: 'America/New_York', center: [-78.8783, 35.0526], referenceVersion: 'dta-2026-10-11' },
 ]
-export type Road = { id: string; label: string; geometry: NonNullable<Geometry>; streetName?: string }
+export type Road = { id: string; label: string; geometry: NonNullable<Geometry>; streetName?: string; blockIds?: string[] }
 const line = (coordinates: number[][]) => ({ type: 'LineString' as const, coordinates: coordinates as [number, number][] })
 /** Real City street blocks (lines) and intersections (points), exact source coordinates. */
 const fayettevilleRoads: Road[] = [
@@ -82,7 +89,7 @@ export function roadsFor(region: Region): Road[] {
   ]
 }
 export function referenceRoadFor(region: Region, id: string): Road | undefined {
-  return roadsFor(region).find(road => road.id === id) ?? (isCityRegion(region.id) ? fayettevilleStreetSpan(id) : undefined)
+  return roadsFor(region).find(road => road.id === id) ?? (isCityRegion(region.id) ? fayettevilleStreetSpan(id) ?? fayettevilleContinuationSpan(id) : undefined)
 }
 export function instantFor(value: string, timeZone: string): Temporal.Instant {
   // Reject DST gaps and folds instead of inventing an offset for ambiguous wall time.
@@ -109,19 +116,30 @@ export function validatePlan(input: unknown, timeZone: string, region?: Region):
 }
 /** New references are canonical; old whole-reference records must match the pinned fixture. */
 export function validateReference(item: Restriction, region: Region) {
-  if (!item.referenceId && !item.reference) return // Unverified independent geometry or written limits.
+  if (!item.referenceId && !item.reference) {
+    if (item.geometry?.type === 'MultiLineString') throw new ReferenceError('Multiple road sections require a reviewed City route.')
+    return // Unverified independent geometry or written limits.
+  }
   const road = referenceRoadFor(region, item.referenceId)
   if (!road) throw new ReferenceError('Unknown or cross-region reference. Keep written limits until reviewed.')
   const expectedAnchor = anchorFor(region, road)
   if (item.reference && (['sourceId', 'datasetVersion', 'featureId', 'measurementCRS'] as const).some(key => item.reference![key] !== expectedAnchor[key])) {
     throw new ReferenceError('Reference source or version changed. Review the pinned reference before saving.')
   }
+  if (JSON.stringify(item.reference?.blockIds) !== JSON.stringify(expectedAnchor.blockIds)) {
+    throw new ReferenceError('Source blocks do not match the reviewed route. Select the route again before saving.')
+  }
+  if (road.geometry.type === 'MultiLineString' && item.direction !== 'both') {
+    throw new ReferenceError('Choose both directions for a restriction covering multiple road sections.')
+  }
   let expected: NonNullable<Geometry>
   try { expected = clippedGeometry(road, item.reference ?? expectedAnchor) }
   catch (error) { throw new ReferenceError(error instanceof Error ? error.message : 'Invalid reference limits.') }
-  const points = (g: Geometry) => !g ? [] : g.type === 'Point' ? [g.coordinates] : g.coordinates
-  const actualPoints = points(item.geometry), expectedPoints = points(expected)
-  if (item.geometry?.type !== expected.type || actualPoints.length !== expectedPoints.length || actualPoints.some((p, i) => p.some((v, j) => Math.abs(v - expectedPoints[i][j]) > 1e-8))) {
+  const actualParts = item.geometry ? geometryParts(item.geometry) : []
+  const expectedParts = geometryParts(expected)
+  if (item.geometry?.type !== expected.type || actualParts.length !== expectedParts.length ||
+    actualParts.some((part, i) => part.length !== expectedParts[i].length ||
+      part.some((point, j) => point.some((value, k) => Math.abs(value - expectedParts[i][j][k]) > 1e-8)))) {
     throw new ReferenceError('Geometry does not match the source-bound limits. Reapply the reviewed reference limits.')
   }
   item.geometry = expected
@@ -181,7 +199,7 @@ export function geoJSON(events: PublicEvent[]) {
       restrictionId: entry.id, geometryStatus: entry.reference ? (isCityRegion(event.regionId) ? 'source-bound-city-reference' : 'source-bound-synthetic')
         : entry.referenceId ? (isCityRegion(event.regionId) ? 'legacy-whole-city-reference' : 'legacy-whole-synthetic') : geometry ? 'unverified' : 'unmapped',
       sourceId: entry.reference?.sourceId ?? null, datasetVersion: entry.reference?.datasetVersion ?? null,
-      featureId: entry.reference?.featureId ?? null, measurementCRS: entry.reference?.measurementCRS ?? null,
+      featureId: entry.reference?.featureId ?? null, ...(entry.reference?.blockIds ? { sourceBlockIds: entry.reference.blockIds } : {}), measurementCRS: entry.reference?.measurementCRS ?? null,
       startFraction: entry.reference?.startFraction ?? null, endFraction: entry.reference?.endFraction ?? null,
       eventId: event.id, eventTitle: event.title, timeZone: event.timeZone, publicationVersion: event.publicationVersion },
   }))) }

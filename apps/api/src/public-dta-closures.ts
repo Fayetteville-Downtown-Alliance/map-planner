@@ -48,34 +48,39 @@ export function publicDtaClosureResponse(events: EventRecord[], from: string, to
     return {
       type: 'FeatureCollection' as const,
       metadata: { ...metadata, from, to },
-      features: overlapping.flatMap(event => event.entries.map(entry => ({
-        type: 'Feature' as const,
-        id: `${event.id}:${entry.id}`,
-        geometry: entry.geometry,
-        properties: {
-          event_id: event.id,
-          closure_id: entry.id,
-          title: event.title,
-          published_at: event.publishedAt,
-          street: entry.label,
-          from_street: '',
-          to_street: '',
-          status: entry.status,
-          impact: entry.impact,
-          direction: entry.direction,
-          starts_at: entry.startsAtUtc,
-          ends_at: entry.endsAtUtc,
-          parking_starts_at: entry.parkingStartsAtUtc,
-          local_starts_at: entry.startsAt,
-          local_ends_at: entry.endsAt,
-          local_parking_starts_at: entry.parkingStartsAt,
-          timezone: event.timeZone,
-          geometry_status: !entry.geometry ? 'unmapped'
-            : event.regionId === fayettevilleRegionId && entry.referenceId ? 'city_reference' : 'synthetic',
-          source_url: entry.sourceUrl || null,
-          parking_impacts: [],
-        },
-      }))),
+      features: overlapping.flatMap(event => event.entries.flatMap(entry => {
+        const geometries = entry.geometry?.type === 'MultiLineString'
+          ? entry.geometry.coordinates.map(coordinates => ({ type: 'LineString' as const, coordinates }))
+          : [entry.geometry]
+        return geometries.map((geometry, part) => ({
+          type: 'Feature' as const,
+          id: `${event.id}:${entry.id}${geometries.length > 1 ? `:part-${part + 1}` : ''}`,
+          geometry,
+          properties: {
+            event_id: event.id,
+            closure_id: entry.id,
+            title: event.title,
+            published_at: event.publishedAt,
+            street: entry.label,
+            from_street: '',
+            to_street: '',
+            status: entry.status,
+            impact: entry.impact,
+            direction: entry.direction,
+            starts_at: entry.startsAtUtc,
+            ends_at: entry.endsAtUtc,
+            parking_starts_at: entry.parkingStartsAtUtc,
+            local_starts_at: entry.startsAt,
+            local_ends_at: entry.endsAt,
+            local_parking_starts_at: entry.parkingStartsAt,
+            timezone: event.timeZone,
+            geometry_status: !entry.geometry ? 'unmapped'
+              : event.regionId === fayettevilleRegionId && entry.referenceId ? 'city_reference' : 'synthetic',
+            source_url: entry.sourceUrl || null,
+            parking_impacts: [],
+          },
+        }))
+      })),
     }
   }
 
