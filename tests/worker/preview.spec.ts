@@ -36,9 +36,9 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
     await page.getByLabel('Map renderer').selectOption(engine)
     await expect(page.locator('.map-figure')).toHaveAttribute('data-map-state', 'ready', { timeout: 20000 })
   }
-  await page.getByLabel('Street', { exact: true }).selectOption('Hay St')
-  await page.getByLabel('From intersection').selectOption({ label: 'Market Sq' })
-  await page.getByLabel('To intersection').selectOption({ label: 'Franklin St / Hale St' })
+  await page.getByRole('combobox', { name: 'Street', exact: true }).selectOption('Hay St')
+  await page.getByRole('combobox', { name: 'From intersection', exact: true }).selectOption({ label: 'Market Sq' })
+  await page.getByRole('combobox', { name: 'To intersection', exact: true }).selectOption({ label: 'Franklin St / Hale St' })
   await expect(page.getByText('7 connected blocks selected.')).toBeVisible()
   await page.getByRole('button', { name: 'Add restriction' }).click()
   await page.getByLabel('Private access instructions (optional)').fill('PRIVATE PREVIEW SENTINEL')
