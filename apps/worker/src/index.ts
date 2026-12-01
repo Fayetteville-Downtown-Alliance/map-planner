@@ -15,7 +15,7 @@ export default {
       const url = new URL(request.url), isApi = url.pathname.startsWith('/api/')
       const origin = request.headers.get('Origin')
       if (isApi && (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site')) return secure(failure(403, 'preview_origin', 'Open this preview directly to use its workspace.'))
-      if (url.pathname === '/api/health') return secure(Response.json({ status: 'ok', mode: 'isolated-synthetic-preview', version: '0.1.0-alpha.3', buildRevision: env.BUILD_REVISION, outboundDelivery: false }, { headers: { 'Cache-Control': 'no-store' } }))
+      if (url.pathname === '/api/health') return secure(Response.json({ status: 'ok', mode: 'isolated-synthetic-preview', version: '0.1.0-alpha.4', buildRevision: env.BUILD_REVISION, outboundDelivery: false }, { headers: { 'Cache-Control': 'no-store' } }))
       if (!['GET','HEAD','POST','PATCH'].includes(request.method)) return secure(failure(405, 'method', 'Method not supported.'))
       const ip = request.headers.get('CF-Connecting-IP') ?? 'local'
       if (isApi && !(await env.REQUEST_LIMITER.limit({ key: ip })).success) return secure(failure(429, 'preview_rate_limit', 'Preview request limit reached. Try again in a minute.'))

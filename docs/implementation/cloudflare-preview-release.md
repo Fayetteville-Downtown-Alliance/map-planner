@@ -1,5 +1,9 @@
 # Cloudflare preview release
 
+## Alpha.4 regional street limits
+
+This prerelease adds citywide Fayetteville and Cumberland County street references, connected street stretches with named and map-selected limits, dated closure views, and local read-only MCP tools. Preview plans use browser-scoped synthetic workspaces. The GitHub release records the tagged revision, Worker version and verification. [Alpha.4 release](https://github.com/Fayetteville-Downtown-Alliance/map-planner/releases/tag/v0.1.0-alpha.4) · [Preview health](https://map-planner-preview.wemea-5ahhf.workers.dev/api/health)
+
 ## November 30, 2026 Published closures release
 
 The preview served runtime revision `101238042c5265dc7df1e860c77a4b7f59dd416c` after the dated closure page deployed. It used the same browser workspace storage and signing key. A Hay Street practice publication created before deployment remained available at revision 2. Four hosted Worker checks passed, and the map and written list were inspected in desktop Chromium and iPhone-sized WebKit. The current runtime revision is available from [preview health](https://map-planner-preview.wemea-5ahhf.workers.dev/api/health). [Release verification](https://github.com/Fayetteville-Downtown-Alliance/map-planner/pull/41#issuecomment-7295618623) · [Main CI](https://github.com/Fayetteville-Downtown-Alliance/map-planner/actions/runs/46540045061)
