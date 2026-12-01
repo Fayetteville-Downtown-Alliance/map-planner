@@ -191,20 +191,25 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
         <h2 id="restrictions-heading">Street restrictions</h2>
         {plan.entries.length > 0 && <p className="hint">{activeRestrictions} active</p>}
       </div>
-      <details className="restriction-composer" ref={composer} open={adding} onToggle={event => setAdding(event.currentTarget.open)}>
-        <summary>{plan.entries.length ? 'Add another restriction' : 'Choose a location'}</summary>
-        {adding && (region.id === fayettevilleRegionId
-          ? <RestrictionLocationPicker region={region} roads={roads} disabled={addDisabled} onAdd={addRestriction} />
-          : region.regionalRoads ? <RegionalLocationPicker region={region} disabled={addDisabled} onAdd={addRestriction} />
-          : <div className="add-row"><label>Location<select value={roadId} onChange={e => setRoadId(e.target.value)}>{roads.map(road => <option key={road.id} value={road.id}>{road.label}</option>)}<option value="written">Written location · unmapped</option></select></label><button disabled={addDisabled} onClick={() => addRestriction(roads.find(road => road.id === roadId))}>Add restriction</button></div>)}
-      </details>
-      {!plan.entries.length && <p className="empty-state">{plan.noRoadClosuresConfirmed ? 'No road or parking restrictions confirmed for this event.' : 'No restrictions are recorded.'}</p>}
-      {plan.entries.length > 0 && <p className="hint schedule-zone">Times use {region.timeZone === 'America/New_York' ? 'Eastern Time' : region.timeZone === 'America/Los_Angeles' ? 'Pacific Time' : region.timeZone}.</p>}
-      <ol className="restrictions">{plan.entries.map((entry, i) => <li key={entry.id}><RestrictionFields entry={entry} index={i} disabled={!editable} onChange={patch => change(entry.id, patch)} onRemove={() => {
-        setPlan(value => ({ ...value, entries: value.entries.filter(e => e.id !== entry.id) }))
-        if (plan.entries.length === 1) setAdding(true)
-        composer.current?.querySelector('summary')?.focus()
-      }} /></li>)}</ol>
+      <div className="restriction-layout">
+        <details className="restriction-composer" ref={composer} open={adding} onToggle={event => setAdding(event.currentTarget.open)}>
+          <summary>{plan.entries.length ? 'Add another restriction' : 'Choose a location'}</summary>
+          {adding && (region.id === fayettevilleRegionId
+            ? <RestrictionLocationPicker region={region} roads={roads} disabled={addDisabled} onAdd={addRestriction} />
+            : region.regionalRoads ? <RegionalLocationPicker region={region} disabled={addDisabled} onAdd={addRestriction} />
+            : <div className="add-row"><label>Location<select value={roadId} onChange={e => setRoadId(e.target.value)}>{roads.map(road => <option key={road.id} value={road.id}>{road.label}</option>)}<option value="written">Written location · unmapped</option></select></label><button disabled={addDisabled} onClick={() => addRestriction(roads.find(road => road.id === roadId))}>Add restriction</button></div>)}
+        </details>
+        <ReferenceWorkbench region={region} plan={plan} focusId={focusId} disabled={!editable} revision={event.revision} onChange={change} />
+        <div className="restriction-list">
+          {!plan.entries.length && <p className="empty-state">{plan.noRoadClosuresConfirmed ? 'No road or parking restrictions confirmed for this event.' : 'No restrictions are recorded.'}</p>}
+          {plan.entries.length > 0 && <p className="hint schedule-zone">Times use {region.timeZone === 'America/New_York' ? 'Eastern Time' : region.timeZone === 'America/Los_Angeles' ? 'Pacific Time' : region.timeZone}.</p>}
+          <ol className="restrictions">{plan.entries.map((entry, i) => <li key={entry.id}><RestrictionFields entry={entry} index={i} disabled={!editable} onChange={patch => change(entry.id, patch)} onRemove={() => {
+            setPlan(value => ({ ...value, entries: value.entries.filter(e => e.id !== entry.id) }))
+            if (plan.entries.length === 1) setAdding(true)
+            composer.current?.querySelector('summary')?.focus()
+          }} /></li>)}</ol>
+        </div>
+      </div>
     </section>
 
     {!startingEmpty && <div className="save-bar">
@@ -233,7 +238,6 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
       </div><p className="hint">Publication sends no emails and makes no navigation-provider submissions.</p>
       {event.publication && <a className="download-link" href="/api/v1/public/sandbox/closures?format=geojson" target="_blank" rel="noreferrer">Open published workspace GeoJSON</a>}
     </details>}
-    <ReferenceWorkbench region={region} plan={plan} focusId={focusId} disabled={!editable} revision={event.revision} onChange={change} />
     <details className="editor-disclosure plan-options">
       <summary>Advanced plan options</summary>
       <div className="disclosure-body">

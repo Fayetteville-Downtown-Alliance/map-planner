@@ -20,7 +20,7 @@ npm run dev
 Open **http://127.0.0.1:5178**. The local API runs at **http://127.0.0.1:8788**; `npm run dev` starts/stops both processes. Records persist in the ignored `.data/planner.sqlite`. `MAP_PLANNER_DB` can select another new local database. Do not point it at a DTA/other application database. `.env.example` documents variable names; the app does not automatically source credential files.
 
 1. Open **Downtown Fayetteville practice plan**, or create an event in **Fayetteville city limits, NC** or **Cumberland County, NC**. Two synthetic regions are also available.
-2. Select **Hay St** near Market Square and choose **Add restriction**. Check the location, impact and hours, then **Save draft**. Open **Draft map** to review the coverage or expand **Advanced restriction options** for settings such as direction, early parking restrictions and notes.
+2. Select **Hay St** near Market Square and choose **Add restriction**. Check the highlighted coverage on the **Draft map**, confirm the impact and hours, then **Save draft**. Expand **Advanced restriction options** for settings such as direction, early parking restrictions and notes.
 3. Expand **Review and publish a saved plan**, check the review box, then publish.
 4. Open **Published closures** and choose the restriction date to see the reviewed map and written list, upcoming dates, and dated GeoJSON. Later draft changes preserve the published snapshot; withdrawal removes it from subsequent reads.
 5. **Data sources** shows the street catalog sources. Optional live ArcGIS schema inspection is available in local development.

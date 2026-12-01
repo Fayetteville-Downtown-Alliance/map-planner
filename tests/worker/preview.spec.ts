@@ -33,8 +33,8 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/')
   await expect(page.getByText('Hosted preview', { exact: true })).toBeVisible()
-  await expect(page.locator('.map-figure')).toHaveCount(0)
-  await page.getByText('Draft map', { exact: true }).click()
+  await expect(page.locator('[data-map-purpose=draft]')).toHaveAttribute('data-map-state', 'ready')
+  await expect(page.getByLabel('Map renderer')).toBeHidden()
   await page.getByText('Advanced map tools', { exact: true }).click()
   await expect(page.locator('.map-figure')).toHaveAttribute('data-map-state', 'ready')
   for (const engine of ['geoman', 'maplibre', 'openlayers']) {
@@ -180,7 +180,6 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
   await page.getByRole('button', { name: 'Save draft', exact: true }).click()
   await expect(page.getByText('Draft saved. The published version has not changed.')).toBeVisible()
   await page.reload()
-  await page.getByText('Draft map', { exact: true }).click()
   await page.getByText('Advanced map tools', { exact: true }).click()
   await expect(page.getByLabel('Edit reference limits').locator('option')).toHaveCount(2)
   await page.getByText('Review and publish a saved plan').click()
