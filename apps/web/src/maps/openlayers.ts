@@ -7,10 +7,11 @@ import VectorLayer from 'ol/layer/Vector.js'
 import VectorSource from 'ol/source/Vector.js'
 import Feature from 'ol/Feature.js'
 import Point from 'ol/geom/Point.js'
+import { extend as extendExtent } from 'ol/extent.js'
 import { fromLonLat, getPointResolution, toLonLat } from 'ol/proj.js'
 import { Circle, Fill, Stroke, Style, Text } from 'ol/style.js'
 import { roadsFor } from '@map-planner/domain'
-import { referenceFeatures, restrictions, type MapAdapter, type MapOptions } from './contract'
+import { referenceFeatures, restrictions, vendorFeatures, type MapAdapter, type MapOptions } from './contract'
 import 'ol/ol.css'
 
 export function createMap(options: MapOptions): MapAdapter {
@@ -25,7 +26,11 @@ export function createMap(options: MapOptions): MapAdapter {
     if (typeof name !== 'string' || !name) return roadStyle
     return labelStyles[name] ??= new Style({ stroke: roadStyle.getStroke()!, text: new Text({ text: name, placement: 'line', overflow: false, font: '12px sans-serif', fill: new Fill({ color: '#153c41' }), stroke: new Stroke({ color: '#fff', width: 3 }) }) })
   }
-  const draft = new VectorSource(), handles = new VectorSource<Feature<Point>>()
+  const vendorMarker = new Circle({ radius: 8, declutterMode: 'none', fill: new Fill({ color: '#fff' }), stroke: new Stroke({ color: '#1b5783', width: 4 }) })
+  const vendorStyle = new Style({ image: vendorMarker, text: new Text({
+    font: 'bold 12px sans-serif', offsetY: -16, fill: new Fill({ color: '#183c58' }), stroke: new Stroke({ color: '#fff', width: 4 }),
+  }) })
+  const draft = new VectorSource(), vendors = new VectorSource(), handles = new VectorSource<Feature<Point>>()
   const street = new VectorSource(), limitPoints = new VectorSource<Feature<Point>>()
   const markerStyles = ['Start', 'End'].map(text => new Style({
     image: new Circle({ radius: 7, fill: new Fill({ color: '#153c41' }), stroke: new Stroke({ color: '#fff', width: 2 }) }),
@@ -36,19 +41,27 @@ export function createMap(options: MapOptions): MapAdapter {
     new VectorLayer({ source: reference, style: referenceStyle, declutter: !!options.region.regionalRoads || shownRoads.some(road => !!road.streetName) }),
     new VectorLayer({ source: street, style: new Style({ stroke: new Stroke({ color: '#28618c', width: 6 }) }) }),
     new VectorLayer({ source: draft, style: red }),
+    new VectorLayer({ source: vendors, declutter: 'vendors', style: feature => {
+      const label = String(feature.get('label') ?? '')
+      vendorStyle.getText()!.setText(label.length > 24 ? `${label.slice(0, 23)}…` : label)
+      return vendorStyle
+    } }),
     new VectorLayer({ source: limitPoints, style: feature => markerStyles[Number(feature.getId())] }),
     new VectorLayer({ source: handles, style: new Style({ image: new Circle({ radius: 12, fill: new Fill({ color: '#153c41' }), stroke: new Stroke({ color: '#fff', width: 3 }) }) }) }),
   ], view: new View({ center: fromLonLat(options.region.center), zoom: 16 }), controls: [] })
   let canonicalHandles: import('./contract').Handles = null
   const modify = new Modify({ source: handles, pixelTolerance: 18, deleteCondition: () => false })
-  if (options.onPickPosition) {
-    map.on('singleclick', event => {
+  map.on('singleclick', event => {
+    const point = toLonLat(event.coordinate) as [number, number]
+    options.onPlacePosition?.(point)
+    if (options.onPickPosition) {
       const view = map.getView()
       const resolution = view.getResolution()!
       const metres = getPointResolution(view.getProjection(), resolution, event.coordinate, 'm')
-      options.onPickPosition?.(toLonLat(event.coordinate) as [number, number], Math.min(60, 20 * metres))
-    })
-  } else {
+      options.onPickPosition(point, Math.min(60, 20 * metres))
+    }
+  })
+  if (!options.onPickPosition) {
     map.addInteraction(modify)
     map.addInteraction(new Snap({ source: reference, pixelTolerance: 12 }))
   }
@@ -73,6 +86,7 @@ export function createMap(options: MapOptions): MapAdapter {
       }
       canonicalHandles = snapshot.handles
       draft.clear(); draft.addFeatures(format.readFeatures(restrictions(snapshot.plan)))
+      vendors.clear(); vendors.addFeatures(format.readFeatures(vendorFeatures(snapshot.plan)))
       if (snapshot.streetGuide && snapshot.streetGuide.id !== streetId) {
         streetId = snapshot.streetGuide.id
         street.clear()
@@ -91,17 +105,21 @@ export function createMap(options: MapOptions): MapAdapter {
         })
       }
       const added = snapshot.focusId && snapshot.focusId !== focusedId
-        ? draft.getFeatureById(snapshot.focusId)?.getGeometry()
+        ? (draft.getFeatureById(snapshot.focusId) ?? vendors.getFeatureById(snapshot.focusId))?.getGeometry()
         : null
       if (added) {
         fitted = true
         focusedId = snapshot.focusId
         map.getView().fit(added.getExtent(), { padding: [28, 28, 28, 28], maxZoom: 16 })
       }
-      const extent = options.fitRestrictions && !fitted && !draft.isEmpty() ? draft.getExtent() : null
-      if (extent) {
-        fitted = true
-        map.getView().fit(extent, { padding: [28, 28, 28, 28], maxZoom: 16 })
+      if (options.fitRestrictions && !fitted && (!draft.isEmpty() || !vendors.isEmpty())) {
+        const restrictionExtent = draft.getExtent(), vendorExtent = vendors.getExtent()
+        const extent = restrictionExtent && vendorExtent ? extendExtent(restrictionExtent.slice(), vendorExtent)
+          : restrictionExtent ?? vendorExtent
+        if (extent) {
+          fitted = true
+          map.getView().fit(extent, { padding: [28, 28, 28, 28], maxZoom: 16 })
+        }
       }
       const next = JSON.stringify([snapshot.selectionId, snapshot.handles])
       if (next !== previous) {

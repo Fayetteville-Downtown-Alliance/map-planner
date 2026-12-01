@@ -1,6 +1,6 @@
 import {
   fayettevilleReference, geometryParts, geometrySchema, isCityRegion, publicClosureDaySchema,
-  publicClosureOverviewSchema, publicRestrictionSchema, regions, roadsFor, type EventRecord,
+  publicClosureOverviewSchema, publishedPlan, publishedPlanSchema, publicRestrictionSchema, regions, roadsFor, type EventRecord,
 } from '@map-planner/domain'
 import { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
@@ -121,7 +121,7 @@ export async function publishedClosuresResult(input: z.infer<typeof publishedClo
   }
 }
 
-export function createClosureMcpServer(readEvents: ReadEvents) {
+export function createPlannerMcpServer(readEvents: ReadEvents) {
   const server = new McpServer({ name: 'map-planner', version: '0.1.0' })
   const annotations = { readOnlyHint: true, openWorldHint: false }
   server.registerTool('list_regions', {
@@ -138,5 +138,25 @@ export function createClosureMcpServer(readEvents: ReadEvents) {
     outputSchema: snapshotOutput,
     annotations,
   }, input => publishedClosuresResult(input, readEvents))
+  server.registerTool('get_published_plan', {
+    title: 'Read a published plan',
+    description: 'Read reviewed items for one plan in the synthetic MCP fixture, including vendor locations when shared.',
+    inputSchema: z.strictObject({ eventId: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/) }),
+    outputSchema: wireEnvelope.extend({ etag: z.string(), data: publishedPlanSchema }),
+    annotations,
+  }, async ({ eventId }) => {
+    try {
+      const event = (await readEvents()).find(item => item.id === eventId)
+      const data = event && publishedPlan(event)
+      if (!data) return failure('not_published', 'This plan has no reviewed publication.')
+      const { content, etag } = encodeClosureSnapshot(data)
+      if (new TextEncoder().encode(content).length > maxSnapshotBytes) {
+        return failure('snapshot_too_large', 'The plan snapshot exceeds 128 KiB.')
+      }
+      return result({ ...envelope, etag, data })
+    } catch {
+      return failure('snapshot_unavailable', 'Published plan data is temporarily unavailable. Retry the same query.')
+    }
+  })
   return server
 }

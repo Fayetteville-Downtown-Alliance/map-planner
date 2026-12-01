@@ -1,7 +1,13 @@
 import { z } from 'zod'
-import { planSchema, restrictionSchema, type Plan } from '@map-planner/domain'
+import { legacyPlanSchema, mixedPlanSchema, maxVendorPlacements, restrictionSchema, vendorPlacementSchema, type Plan } from '@map-planner/domain'
 import type { PendingCommand } from './api'
-const draftPlan = planSchema.extend({ entries: z.array(restrictionSchema.extend({ label: z.string().max(160), startsAt: z.string().max(160), endsAt: z.string().max(160), parkingStartsAt: z.string().max(160), sourceUrl: z.string().max(500) })).max(32) })
+const draftEntries = z.array(restrictionSchema.extend({ label: z.string().max(160), startsAt: z.string().max(160), endsAt: z.string().max(160), parkingStartsAt: z.string().max(160), sourceUrl: z.string().max(500) })).max(32)
+const draftPlan = z.discriminatedUnion('version', [
+  legacyPlanSchema.extend({ entries: draftEntries }),
+  mixedPlanSchema.extend({ entries: draftEntries, placements: z.array(vendorPlacementSchema.extend({
+    label: z.string().max(120), startsAt: z.string().max(160), endsAt: z.string().max(160),
+  })).max(maxVendorPlacements) }),
+])
 const schema = z.object({ version: z.literal(1), baseRevision: z.number().int().nonnegative(), plan: draftPlan,
   pending: z.object({ id: z.string().uuid(), path: z.string().startsWith('/api/v1/organizations/sandbox/'), method: z.enum(['PATCH','POST']), body: z.unknown() }).nullable(),
 }).strict()

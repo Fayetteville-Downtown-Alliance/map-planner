@@ -13,11 +13,11 @@ async function withClient(baseURL: string, run: (client: Client) => Promise<void
   }
 }
 
-test('discovers just two read tools and returns pinned region coverage', async ({ baseURL }) => {
+test('discovers three read tools and returns pinned region coverage', async ({ baseURL }) => {
   await withClient(baseURL!, async client => {
     expect(client.getNegotiatedProtocolVersion()).toBeTruthy()
     const { tools } = await client.listTools()
-    expect(tools.map(tool => tool.name).sort()).toEqual(['get_published_closures', 'list_regions'])
+    expect(tools.map(tool => tool.name).sort()).toEqual(['get_published_closures', 'get_published_plan', 'list_regions'])
     for (const tool of tools) {
       expect(tool.inputSchema).toMatchObject({ type: 'object', additionalProperties: false })
       expect(tool.outputSchema?.type).toBe('object')
@@ -107,4 +107,26 @@ test('denies foreign origins, oversized requests and draft or write access', asy
   const conditional = await request.get(`${closures}?date=2030-06-15`, { headers: { 'If-None-Match': first.headers().etag } })
   expect(conditional.status()).toBe(304)
   expect(conditional.headers()['cache-control']).toBe('no-store')
+})
+
+test('reads the same reviewed mixed plan over HTTP and MCP', async ({ baseURL, request }) => {
+  await withClient(baseURL!, async client => {
+    const endpoint = '/api/v1/public/sandbox/plans/fixture-june'
+    const response = await request.get(endpoint)
+    expect(response.status()).toBe(200)
+    const mixed = await response.json()
+    const result = await client.callTool({ name: 'get_published_plan', arguments: { eventId: 'fixture-june' } })
+    expect(result.isError).toBeFalsy()
+    expect(result.structuredContent).toEqual({ schemaVersion: '1.0', mode: 'synthetic', etag: response.headers().etag, data: mixed })
+    expect(mixed.items.filter((item: { kind: string }) => item.kind === 'vendor')).toMatchObject([
+      { id: 'booth-01', label: 'Booth 01', side: 'north', startsAtUtc: '2030-06-15T12:00:00Z' },
+    ])
+    expect(JSON.stringify(mixed)).not.toContain('PRIVATE-FIXTURE')
+    const closure = await (await request.get(`${closures}?date=2030-06-15&format=geojson`)).json()
+    expect(closure.features).toHaveLength(3)
+    expect(JSON.stringify(closure)).not.toContain('Booth 01')
+    expect((await request.get('/api/v1/public/sandbox/plans/fixture-withdrawn')).status()).toBe(404)
+    const unpublished = await client.callTool({ name: 'get_published_plan', arguments: { eventId: 'fixture-withdrawn' } })
+    expect(unpublished.isError).toBe(true)
+  })
 })

@@ -186,3 +186,53 @@ it('returns one connected street or distinct verified sections and preserves rou
   }) })])
   expect(await (await request(`regions/fayetteville-city/roads?ids=${road.id}`)).json()).toMatchObject({ roads: [road] })
 })
+
+it('saves vendor placements without changing closure snapshots and shares them only on reviewed publication', async () => {
+  const created = store.create('sandbox', randomUUID(), input)
+  const path = `organizations/sandbox/events/${created.id}`
+  const publicPath = `public/sandbox/plans/${created.id}`
+  const vendor = {
+    id: 'booth-01', kind: 'vendor', label: 'Booth 01', location: 'North sidewalk near the corner', side: 'north',
+    geometry: { type: 'Point', coordinates: [-78.879, 35.053] }, pinSource: 'operator',
+    startsAt: '2026-11-20T08:00', endsAt: '2026-11-20T12:00',
+  }
+  expect((await request(`${path}/plan`, 'PATCH', { expectedRevision: 0, plan })).status).toBe(200)
+  expect((await request(`${path}/publish`, 'POST', { expectedRevision: 1 })).status).toBe(200)
+  const feeds = ['public/sandbox/closures?format=geojson', 'public/sandbox/closures?contract=dta&date=2026-11-20']
+  const before = await Promise.all(feeds.map(async path => {
+    const response = await request(path)
+    return [response.headers.get('etag'), await response.text()]
+  }))
+
+  const mixed = { ...plan, version: 2, placements: [vendor] }
+  const invalid = await request(`${path}/plan`, 'PATCH', { expectedRevision: 2, plan: {
+    ...mixed, placements: [{ ...vendor, endsAt: '' }],
+  } })
+  expect(invalid.status).toBe(400)
+  const added = await request(`${path}/plan`, 'PATCH', { expectedRevision: 2, plan: mixed })
+  expect(added.status).toBe(200)
+  expect((await added.json()).plan.placements).toEqual([vendor])
+  for (const [index, feed] of feeds.entries()) {
+    const response = await request(feed)
+    expect([response.headers.get('etag'), await response.text()]).toEqual(before[index])
+  }
+
+  const legacyEdit = await request(`${path}/plan`, 'PATCH', { expectedRevision: 3, plan })
+  expect(legacyEdit.status).toBe(409)
+  expect((await legacyEdit.json()).error.code).toBe('plan_version_required')
+  expect((await request(`${path}/publish`, 'POST', { expectedRevision: 3 })).status).toBe(409)
+  expect((await request(`${path}/publish`, 'POST', { expectedRevision: 3, includeVendorLocations: false })).status).toBe(200)
+  expect((await (await request(publicPath)).json()).items.map((item: { kind: string }) => item.kind)).toEqual(['restriction'])
+  expect((await request(`${path}/publish`, 'POST', { expectedRevision: 4, includeVendorLocations: true })).status).toBe(200)
+
+  const mixedPublication = await (await request(publicPath)).json()
+  expect(mixedPublication.items).toMatchObject([
+    { kind: 'restriction', id: plan.entries[0].id },
+    { ...vendor, startsAtUtc: '2026-11-20T13:00:00Z' },
+  ])
+  expect(JSON.stringify(mixedPublication)).not.toMatch(/PRIVATE|accessNotes|notes/)
+  expect(await (await request(feeds[0])).text()).not.toContain(vendor.label)
+  expect((await request('public/other/plans/' + created.id)).status).toBe(404)
+  expect((await request(`${path}/withdraw`, 'POST', { expectedRevision: 5 })).status).toBe(200)
+  expect((await request(publicPath)).status).toBe(404)
+})

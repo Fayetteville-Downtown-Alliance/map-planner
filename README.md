@@ -25,6 +25,8 @@ Open **http://127.0.0.1:5178**. The local API runs at **http://127.0.0.1:8788**;
 4. Open **Published closures** and choose the restriction date to see the reviewed map and written list, upcoming dates, and dated GeoJSON. Later draft changes preserve the published snapshot; withdrawal removes it from subsequent reads.
 5. **Data sources** shows the street catalog sources. Optional live ArcGIS schema inspection is available in local development.
 
+For a market layout, choose **Add vendor location**. Search a downtown street block or describe the spot, choose its side if relevant, and use the draft map to place or move a pin. Set optional hours under **Vendor hours and options**. Save, then explicitly include vendor locations when reviewing a publication. **Open published plan** shows the reviewed map and written items in your browser workspace.
+
 The server binds loopback, requires explicit sandbox mode and refuses production mode. There is no production sign-in or authorization provider; do not expose it through a tunnel/public proxy or store real private data. No notifications, AI calls or source uploads are implemented.
 
 ## Validate and run the built app

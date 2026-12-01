@@ -19,9 +19,10 @@ const sourceUrl = z.union([z.literal(''), z.url().refine(value => {
   return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password
 }, 'Use a public HTTP or HTTPS URL without credentials.')])
 const position = z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)])
+export const pointSchema = z.object({ type: z.literal('Point'), coordinates: position }).strict()
 const lineCoordinates = z.array(position).min(2).max(2000)
 export const geometrySchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('Point'), coordinates: position }).strict(),
+  pointSchema,
   z.object({ type: z.literal('LineString'), coordinates: lineCoordinates }).strict(),
   z.object({ type: z.literal('MultiLineString'), coordinates: z.array(lineCoordinates).min(2).max(3) }).strict(),
 ]).nullable()
@@ -32,6 +33,7 @@ export function geometryParts(geometry: NonNullable<Geometry>): [number, number]
 }
 
 export class ReferenceError extends Error {}
+export class PlanValidationError extends Error {}
 export const referenceAnchorSchema = z.object({
   sourceId: identifier, datasetVersion: identifier, featureId: identifier,
   measurementCRS: z.enum(['EPSG:2264', 'EPSG:32610']),
@@ -50,11 +52,26 @@ export const restrictionSchema = z.object({
   detour: z.string().max(400),
 }).strict()
 export type Restriction = z.infer<typeof restrictionSchema>
-export const planSchema = z.object({
+const vendorSideSchema = z.enum(['north', 'east', 'south', 'west', ''])
+export const vendorPlacementSchema = z.object({
+  kind: z.literal('vendor'), id: identifier, label: z.string().trim().min(2).max(120),
+  location: z.string().trim().max(160), side: vendorSideSchema,
+  block: z.object({ sourceId: identifier, datasetVersion: identifier, featureId: identifier }).strict().optional(),
+  geometry: pointSchema.nullable(), pinSource: z.enum(['operator', 'approximate']).nullable(),
+  startsAt: z.union([localMinute, z.literal('')]), endsAt: z.union([localMinute, z.literal('')]),
+}).strict()
+export type VendorPlacement = z.infer<typeof vendorPlacementSchema>
+export const maxVendorPlacements = 64
+export const legacyPlanSchema = z.object({
   version: z.literal(1), entries: z.array(restrictionSchema).max(32), notes: z.string().max(2000),
   noRoadClosuresConfirmed: z.boolean(),
 }).strict()
+export const mixedPlanSchema = legacyPlanSchema.extend({
+  version: z.literal(2), placements: z.array(vendorPlacementSchema).max(maxVendorPlacements),
+})
+export const planSchema = z.discriminatedUnion('version', [legacyPlanSchema, mixedPlanSchema])
 export type Plan = z.infer<typeof planSchema>
+export function vendorPlacements(plan: Plan) { return plan.version === 2 ? plan.placements : [] }
 export const emptyPlan = (): Plan => ({ version: 1, entries: [], notes: '', noRoadClosuresConfirmed: false })
 export const eventInputSchema = z.object({ title: z.string().trim().min(2).max(160), date: day, regionId: identifier }).strict()
 export type EventInput = z.infer<typeof eventInputSchema>
@@ -124,6 +141,27 @@ export function validatePlan(input: unknown, timeZone: string, region?: Region, 
       throw new Error(`${item.label}: parking restrictions must start at or before traffic restrictions.`)
     }
   }
+  for (const item of vendorPlacements(plan)) {
+    if (ids.has(item.id)) throw new PlanValidationError('Each plan item needs a unique ID.')
+    ids.add(item.id)
+    if (!item.geometry && !item.location) throw new PlanValidationError(`${item.label}: place a pin or describe where the booth goes.`)
+    if (Boolean(item.geometry) !== Boolean(item.pinSource)) throw new PlanValidationError(`${item.label}: the pin needs a placement method.`)
+    if (item.pinSource === 'approximate' && (!item.block || !item.side)) {
+      throw new PlanValidationError(`${item.label}: choose a block and side for an approximate pin.`)
+    }
+    if (region && item.block) {
+      const road = lookup(region, item.block.featureId)
+      const anchor = road?.geometry.type === 'LineString' ? anchorFor(region, road) : null
+      if (!anchor || anchor.sourceId !== item.block.sourceId || anchor.datasetVersion !== item.block.datasetVersion) {
+        throw new PlanValidationError(`${item.label}: choose a block from this region, or keep a written location.`)
+      }
+    }
+    if (item.startsAt || item.endsAt) {
+      if (!item.startsAt || !item.endsAt || Temporal.Instant.compare(instantFor(item.endsAt, timeZone), instantFor(item.startsAt, timeZone)) <= 0) {
+        throw new PlanValidationError(`${item.label}: enter a start and an end after it, or leave both blank.`)
+      }
+    }
+  }
   if (plan.noRoadClosuresConfirmed && plan.entries.some(item => item.status !== 'cancelled')) {
     throw new Error('Confirmed no restrictions cannot be combined with active restrictions.')
   }
@@ -164,7 +202,12 @@ export function validateReference(item: Restriction, region: Region, lookup = re
   item.geometry = expected
 }
 export type EventRecord = EventInput & { id: string; organizationId: string; revision: number; plan: Plan; publication: Publication | null }
-export type Publication = { version: number; publishedAt: string; plan: Plan }
+export type Publication = { version: number; publishedAt: string; plan: Plan; includeVendorLocations?: true }
+export const publicVendorPlacementSchema = vendorPlacementSchema.pick({
+  kind: true, id: true, label: true, location: true, side: true, geometry: true,
+  pinSource: true, startsAt: true, endsAt: true,
+}).extend({ startsAtUtc: z.iso.datetime().nullable(), endsAtUtc: z.iso.datetime().nullable() })
+
 export const publicRestrictionSchema = z.object({
   ...restrictionSchema.omit({ accessNotes: true }).shape,
   startsAtUtc: z.iso.datetime(),
@@ -210,6 +253,31 @@ export function publicEvents(events: EventRecord[], date?: string): PublicEvent[
       publicationVersion: event.publication.version, publishedAt: event.publication.publishedAt,
       entries: entries.map(item => publicRestriction(item, region.timeZone)) }] : []
   })
+}
+export const publishedPlanSchema = publicEventSchema.omit({ entries: true }).extend({
+  schemaVersion: z.literal('1.0'),
+  items: z.discriminatedUnion('kind', [
+    publicVendorPlacementSchema, publicRestrictionSchema.extend({ kind: z.literal('restriction') }),
+  ]).array(),
+})
+export function publishedPlan(event: EventRecord) {
+  const region = regions.find(item => item.id === event.regionId)
+  const snapshot = event.publication
+  if (!region || !snapshot) return null
+  const items: z.infer<typeof publishedPlanSchema>['items'] = snapshot.plan.entries
+    .filter(item => item.status !== 'cancelled')
+    .map(item => ({ kind: 'restriction', ...publicRestriction(item, region.timeZone) }))
+  if (snapshot.includeVendorLocations) {
+    for (const item of vendorPlacements(snapshot.plan)) {
+      const { id, label, location, side, geometry, pinSource, startsAt, endsAt } = item
+      items.push({ kind: 'vendor', id, label, location, side, geometry, pinSource, startsAt, endsAt,
+        startsAtUtc: startsAt ? instantFor(startsAt, region.timeZone).toString() : null,
+        endsAtUtc: endsAt ? instantFor(endsAt, region.timeZone).toString() : null })
+    }
+  }
+  return { schemaVersion: '1.0' as const, id: event.id, title: event.title, date: event.date,
+    regionId: region.id, timeZone: region.timeZone, publicationVersion: snapshot.version,
+    publishedAt: snapshot.publishedAt, items }
 }
 export function geoJSON(events: PublicEvent[]) {
   const regionalIds = new Set(regions.filter(region => region.regionalRoads).map(region => region.id))
