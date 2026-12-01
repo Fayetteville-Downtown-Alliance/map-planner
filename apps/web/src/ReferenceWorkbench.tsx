@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
-import { anchorFor, clippedGeometry, fractionAt, roadsFor, type Plan, type Region, type Restriction } from '@map-planner/domain'
+import { anchorFor, clippedGeometry, fractionAt, referenceRoadFor, type Plan, type Region, type Restriction } from '@map-planner/domain'
 import { PlanMap, type Engine } from './PlanMap'
 import type { Handles } from './maps/contract'
 
-export function ReferenceWorkbench({ region, plan, disabled, revision, onChange }: { region: Region; plan: Plan; disabled: boolean; revision: number; onChange(id: string, patch: Partial<Restriction>): void }) {
+export function ReferenceWorkbench({ region, plan, focusId, disabled, revision, onChange }: { region: Region; plan: Plan; focusId: string; disabled: boolean; revision: number; onChange(id: string, patch: Partial<Restriction>): void }) {
   const [engine, setEngine] = useState<Engine>(() => { const value = new URLSearchParams(window.location.search).get('map'); return value === 'geoman' || value === 'maplibre' ? value : 'openlayers' }), [id, setId] = useState('')
   const [start, setStart] = useState('0'), [end, setEnd] = useState('100'), [error, setError] = useState('')
   const [undo, setUndo] = useState<{ id: string; patch: Partial<Restriction> } | null>(null)
-  const roads = useMemo(() => roadsFor(region), [region.id])
-  const entry = plan.entries.find(e => e.id === id)
-  const road = roads.find(r => r.id === entry?.referenceId && r.geometry.type === 'LineString')
+  const editable = useMemo(() => plan.entries.flatMap(entry => {
+    const road = referenceRoadFor(region, entry.referenceId)
+    return road?.geometry.type === 'LineString' ? [{ entry, road }] : []
+  }), [region, plan.entries])
+  const { entry, road } = editable.find(option => option.entry.id === id) ?? {}
   const reset = () => { setStart(String((entry?.reference?.startFraction ?? 0)*100)); setEnd(String((entry?.reference?.endFraction ?? 1)*100)); setError('') }
   useEffect(reset, [id, entry?.reference, revision])
   useEffect(() => { setUndo(null) }, [revision])
@@ -32,8 +34,8 @@ export function ReferenceWorkbench({ region, plan, disabled, revision, onChange 
   }
   return <>
     <div className="form-grid"><label>Map renderer<select value={engine} onChange={e => setEngine(e.target.value as Engine)}><option value="maplibre">MapLibre · current viewer</option><option value="geoman">MapLibre + Geoman Free · comparison</option><option value="openlayers">OpenLayers · reference limits</option></select></label>
-      <label>Edit reference limits<select value={id} disabled={disabled} onChange={e => setId(e.target.value)}><option value="">View plan without editing limits</option>{plan.entries.filter(e => roads.some(r => r.id === e.referenceId && r.geometry.type === 'LineString')).map(e => <option key={e.id} value={e.id}>{e.label}</option>)}</select></label></div>
-    <PlanMap region={region} plan={displayPlan} engine={engine} handles={handles} selectionId={id} onHandles={onHandles} />
+      <label>Edit reference limits<select value={id} disabled={disabled} onChange={e => setId(e.target.value)}><option value="">View plan without editing limits</option>{editable.map(({ entry }) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}</select></label></div>
+    <PlanMap region={region} plan={displayPlan} engine={engine} focusId={focusId} handles={handles} selectionId={id} onHandles={onHandles} />
     {road && entry && <fieldset disabled={disabled} className="limit-editor"><legend>Partial limits · {entry.label}</legend>
       <p>Percentages follow the reference’s stored direction, including reversed roads. The curve is retained between both limits. Map changes are previews until you apply them.</p>
       <div className="form-grid"><label>Start along reference (%)<input type="number" min="0" max="100" step="any" value={start} onChange={e => setStart(e.target.value)} /></label><label>End along reference (%)<input type="number" min="0" max="100" step="any" value={end} onChange={e => setEnd(e.target.value)} /></label></div>

@@ -36,6 +36,10 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
     await page.getByLabel('Map renderer').selectOption(engine)
     await expect(page.locator('.map-figure')).toHaveAttribute('data-map-state', 'ready', { timeout: 20000 })
   }
+  await page.getByLabel('Street', { exact: true }).selectOption('Hay St')
+  await page.getByLabel('From intersection').selectOption({ label: 'Market Sq' })
+  await page.getByLabel('To intersection').selectOption({ label: 'Franklin St / Hale St' })
+  await expect(page.getByText('7 connected blocks selected.')).toBeVisible()
   await page.getByRole('button', { name: 'Add restriction' }).click()
   await page.getByLabel('Private access instructions (optional)').fill('PRIVATE PREVIEW SENTINEL')
   await page.reload()
@@ -51,7 +55,7 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
   expect(snapshot.features).toHaveLength(1)
   expect(snapshot.features[0]).toMatchObject({
     geometry: { type: 'LineString' },
-    properties: { sourceId: 'fayetteville-fay-streets', featureId: 'city-2772', geometryStatus: 'source-bound-city-reference' },
+    properties: { sourceId: 'fayetteville-fay-streets', featureId: 'span_city-2772-from_city-2766-to_city-2772', geometryStatus: 'source-bound-city-reference' },
   })
   expect(JSON.stringify(snapshot)).not.toContain('PRIVATE')
   const day = (await (await context.request.get('/api/v1/public/sandbox/closures')).json()).events[0].date as string
@@ -63,7 +67,7 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
     })
     await dayPage.goto(`/?view=closures&date=${day}`)
     await expect(dayPage.getByRole('heading', { name: 'Published closures', exact: true })).toBeVisible()
-    await expect(dayPage.getByText('Hay St · Market Sq to Anderson St / Donaldson St', { exact: true })).toBeVisible()
+    await expect(dayPage.getByText('Hay St · Market Sq to Franklin St / Hale St', { exact: true })).toBeVisible()
     await expect(dayPage.locator('.map-figure')).toHaveAttribute('data-map-state', 'ready')
     await expect(dayPage.getByText('PRIVATE PREVIEW SENTINEL', { exact: true })).toHaveCount(0)
     expect(draftReads).toEqual([])

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { anchorFor, emptyPlan, fayettevilleDraftTitle, fayettevilleReference, fayettevilleRegionId, regions, roadsFor, starterRoadId, type EventRecord, type Plan, type Region, type Restriction } from '@map-planner/domain'
+import { anchorFor, emptyPlan, fayettevilleDraftTitle, fayettevilleReference, fayettevilleRegionId, regions, roadsFor, type EventRecord, type Plan, type Region, type Restriction, type Road } from '@map-planner/domain'
 import { ApiError, command, read, receipt, type PendingCommand, type Session } from './api'
 import { clearDraft, loadDraft, saveDraft, setDraftScope, pendingCreationKey } from './drafts'
+import { RestrictionLocationPicker } from './RestrictionLocationPicker'
 import { ReferenceWorkbench } from './ReferenceWorkbench'
 import { PublishedClosures } from './PublishedClosures'
 
@@ -99,9 +100,10 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
   const [busy, setBusy] = useState(false)
   const [latest, setLatest] = useState<EventRecord | null>(null)
   const [reviewed, setReviewed] = useState(false)
+  const [focusId, setFocusId] = useState('')
   const region = regions.find(r => r.id === event.regionId)!
   const roads = useMemo(() => roadsFor(region), [region.id])
-  const [roadId, setRoadId] = useState(() => starterRoadId(region) ?? roads[0].id)
+  const [roadId, setRoadId] = useState(() => roads[0].id)
   const dirty = JSON.stringify(plan) !== JSON.stringify(event.plan)
   useEffect(() => {
     if (restored.error) return // Preserve incompatible stored drafts until explicitly handled.
@@ -132,11 +134,12 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
       if (e instanceof ApiError && e.code !== 'unknown_outcome') setPending(null)
     } finally { setBusy(false) }
   }
-  function addRestriction() {
-    const road = roads.find(r => r.id === roadId)
+  const addDisabled = plan.entries.length >= 32 || busy || !!pending || !!restored.error
+  function addRestriction(road?: Road) {
     const entry: Restriction = { id: crypto.randomUUID(), label: road?.label ?? 'Written location — review limits', referenceId: road?.id ?? '', geometry: road?.geometry ?? null, ...(road ? { reference: anchorFor(region, road) } : {}), impact: 'full', status: 'planned', direction: 'both',
       startsAt: `${event.date}T09:00`, endsAt: `${event.date}T17:00`, parkingStartsAt: '', accessNotes: '', sourceUrl: '', detour: '' }
     setPlan(value => ({ ...value, entries: [...value.entries, entry], noRoadClosuresConfirmed: false }))
+    if (road && region.id === fayettevilleRegionId) setFocusId(entry.id)
   }
   function change(id: string, patch: Partial<Restriction>) { setPlan(value => ({ ...value, entries: value.entries.map(item => item.id === id ? { ...item, ...patch } : item) })) }
   return <>
@@ -147,9 +150,11 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
     {pending && <section className="recovery"><h2>Check the last operation</h2><p>It may already have completed. Your draft and operation ID are preserved; another save is paused.</p><button disabled={busy} onClick={async () => { setBusy(true); try { adopt(await receipt(pending.id)); setNotice('The accepted operation was recovered.') } catch (e) { setError(message(e)) } finally { setBusy(false) } }}>Check operation receipt</button></section>}
     {(baseRevision !== event.revision || error.includes('elsewhere')) && <p className="notice">Your draft started at revision {baseRevision}; the saved event is revision {event.revision}. Compare before applying it.</p>}
     <div className="map-heading"><h2>Draft map</h2><span>{plan.entries.filter(e => e.status !== 'cancelled').length} active restrictions</span></div>
-    <ReferenceWorkbench region={region} plan={plan} disabled={busy || !!pending || !!restored.error} revision={event.revision} onChange={change} />
-    <div className="section-heading"><div><h2>Street restrictions</h2><p className="muted">Use the named references or keep an uncertain location as text.</p></div></div>
-    <div className="add-row"><label>Location<select value={roadId} onChange={e => setRoadId(e.target.value)}>{roads.map(road => <option key={road.id} value={road.id}>{road.label}</option>)}<option value="written">Written location · unmapped</option></select></label><button disabled={plan.entries.length >= 32 || busy || !!pending || !!restored.error} onClick={addRestriction}>Add restriction</button></div>
+    <ReferenceWorkbench region={region} plan={plan} focusId={focusId} disabled={busy || !!pending || !!restored.error} revision={event.revision} onChange={change} />
+    <div className="section-heading"><div><h2>Street restrictions</h2><p className="muted">{region.id === fayettevilleRegionId ? 'Choose a street and both ends, select an intersection, or describe the location in words.' : 'Use the named references or describe the location in words.'}</p></div></div>
+    {region.id === fayettevilleRegionId
+      ? <RestrictionLocationPicker roads={roads} disabled={addDisabled} onAdd={addRestriction} />
+      : <div className="add-row"><label>Location<select value={roadId} onChange={e => setRoadId(e.target.value)}>{roads.map(road => <option key={road.id} value={road.id}>{road.label}</option>)}<option value="written">Written location · unmapped</option></select></label><button disabled={addDisabled} onClick={() => addRestriction(roads.find(road => road.id === roadId))}>Add restriction</button></div>}
     {!plan.entries.length && <p className="empty-state">No restrictions are recorded. An empty plan does not confirm that roads are open.</p>}
     <ol className="restrictions">{plan.entries.map((entry, i) => <li key={entry.id}><RestrictionFields entry={entry} index={i} disabled={busy || !!pending || !!restored.error} onChange={patch => change(entry.id, patch)} onRemove={() => setPlan(value => ({ ...value, entries: value.entries.filter(e => e.id !== entry.id) }))} /></li>)}</ol>
     <label className="checkbox"><input type="checkbox" disabled={busy || !!pending || plan.entries.some(e => e.status !== 'cancelled')} checked={plan.noRoadClosuresConfirmed} onChange={e => setPlan(value => ({ ...value, noRoadClosuresConfirmed: e.target.checked }))} />I reviewed this event and confirmed it has no road or parking restrictions.</label>

@@ -16,9 +16,15 @@ beforeEach(() => {
   vi.stubGlobal('fetch', (path: string, init?: RequestInit) => app.request(new URL(path, 'http://127.0.0.1:8788').href, init))
 })
 afterEach(() => { cleanup(); store.close(); vi.unstubAllGlobals() })
+async function addPracticeRestriction(user: ReturnType<typeof userEvent.setup>) {
+  await user.selectOptions(await screen.findByLabelText('Street', { exact: true }), 'Hay St')
+  await user.selectOptions(screen.getByLabelText('From intersection'), 'Market Sq')
+  await user.selectOptions(screen.getByLabelText('To intersection'), 'Anderson St / Donaldson St')
+  await user.click(screen.getByRole('button', { name: 'Add restriction' }))
+}
 it('saves a real API plan and requires explicit review before a separate publication', async () => {
   const user = userEvent.setup(); render(<App />)
-  await user.click(await screen.findByRole('button', { name: 'Add restriction' }))
+  await addPracticeRestriction(user)
   await user.type(screen.getByLabelText('Private access instructions (optional)'), 'private delivery details')
   await user.click(screen.getByRole('button', { name: 'Save draft' }))
   await screen.findByText('Draft saved. The published version has not changed.')
@@ -34,7 +40,7 @@ it('saves a real API plan and requires explicit review before a separate publica
 })
 it('restores incomplete unsaved fields after remount instead of silently losing them', async () => {
   const user = userEvent.setup(); const mounted = render(<App />)
-  await user.click(await screen.findByRole('button', { name: 'Add restriction' }))
+  await addPracticeRestriction(user)
   await user.clear(screen.getByLabelText('Restrictions start'))
   await user.clear(screen.getByLabelText('Location description'))
   await user.type(screen.getByLabelText('Location description'), 'X')
@@ -46,7 +52,7 @@ it('restores incomplete unsaved fields after remount instead of silently losing 
 })
 it('preserves the client draft after a real stale-save conflict', async () => {
   const user = userEvent.setup(); render(<App />)
-  await user.click(await screen.findByRole('button', { name: 'Add restriction' }))
+  await addPracticeRestriction(user)
   const event = store.list('sandbox')[0]
   store.update('sandbox', event.id, randomUUID(), 0, 'save', { ...emptyPlan(), notes: 'Another editor changed this.' })
   await user.click(screen.getByRole('button', { name: 'Save draft' }))
@@ -64,7 +70,7 @@ it('recovers an accepted write by receipt when its response is interrupted', asy
     return result
   })
   const user = userEvent.setup(); render(<App />)
-  await user.click(await screen.findByRole('button', { name: 'Add restriction' }))
+  await addPracticeRestriction(user)
   await user.click(screen.getByRole('button', { name: 'Save draft' }))
   await screen.findByText('Draft saved. The published version has not changed.')
   expect(store.list('sandbox')[0].revision).toBe(1)
@@ -78,7 +84,7 @@ it('keeps a draft and pauses writes when a 200 write response has an invalid rec
     return result
   })
   const user = userEvent.setup(); render(<App />)
-  await user.click(await screen.findByRole('button', { name: 'Add restriction' }))
+  await addPracticeRestriction(user)
   await user.click(screen.getByRole('button', { name: 'Save draft' }))
   await screen.findByRole('button', { name: 'Check operation receipt' })
   expect((screen.getByRole('button', { name: 'Save draft' }) as HTMLButtonElement).disabled).toBe(true)
