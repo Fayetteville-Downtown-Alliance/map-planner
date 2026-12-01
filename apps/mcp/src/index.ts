@@ -25,7 +25,12 @@ app.use('/mcp', bodyLimit({
   maxSize: 128 * 1024,
   onError: c => c.json({ error: { code: 'body_limit', message: 'MCP requests are limited to 128 KiB.' } }, 413),
 }))
-app.all('/mcp', c => handler.fetch(c.req.raw))
+app.all('/mcp', async c => {
+  const response = await handler.fetch(c.req.raw)
+  const headers = new Headers(response.headers)
+  headers.set('Cache-Control', 'no-store')
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+})
 app.get('/api/health', c => c.json({ status: 'ok', mode: 'synthetic-mcp' }))
 app.get('/api/v1/public/sandbox/closures', c => {
   const query = closureQuerySchema.safeParse(c.req.query())

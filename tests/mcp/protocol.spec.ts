@@ -84,6 +84,15 @@ test('rejects invalid dates, mixed selections, oversized ranges and user-provide
 
 test('denies foreign origins, oversized requests and draft or write access', async ({ request }) => {
   const options = { headers: { Accept: 'application/json, text/event-stream' } }
+  const initialized = await request.post('/mcp', {
+    ...options,
+    data: {
+      jsonrpc: '2.0', id: 1, method: 'initialize',
+      params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'cache-check', version: '1.0' } },
+    },
+  })
+  expect(initialized.status()).toBe(200)
+  expect(initialized.headers()['cache-control']).toBe('no-store')
   expect((await request.post('/mcp', { headers: { ...options.headers, Origin: 'https://foreign.example' } })).status()).toBe(403)
   expect((await request.post('/mcp', { ...options, data: { padding: 'x'.repeat(128 * 1024) } })).status()).toBe(413)
   expect((await request.get('/api/v1/organizations/sandbox/events')).status()).toBe(404)
