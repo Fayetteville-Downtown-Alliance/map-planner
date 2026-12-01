@@ -90,6 +90,8 @@ test('asks for a specific Market Square route and blocks disconnected endpoints'
   await route.selectOption({ label: 'Via Gillespie St and Person St (3 blocks)' })
   await expect(page.getByText('3 connected blocks selected.')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  const targets = page.locator('.restriction-picker').getByRole('combobox')
+  expect(await targets.evaluateAll(controls => controls.every(control => control.getBoundingClientRect().height >= 44))).toBe(true)
   await expect(add).toBeEnabled()
   await street.selectOption('Winslow St')
   await expect(from).toHaveValue('')
