@@ -114,10 +114,10 @@ export function LocationSearch({ label, placeholder, options, value, disabled, o
         }
       }}
     />
-    {showOptions && <ul id={`${id}-matches`} role="listbox" aria-label={`${label} matches`} className="location-search-popup">
+    {showOptions && <ul id={`${id}-matches`} role="listbox" aria-label={`${label} matches`} className="location-search-popup" onMouseDown={event => event.preventDefault()}>
       {matches.map((option, index) => <li key={option.id} id={`${id}-option-${index}`} role="option"
         aria-selected={active === index} ref={active === index ? activeOption : undefined}
-        onMouseDown={event => event.preventDefault()} onClick={() => choose(option)}>
+        onClick={() => choose(option)}>
         {option.label}
       </li>)}
     </ul>}
