@@ -5,6 +5,9 @@ export { continuationSpans, fayettevilleStreetNames, streetContinuations, street
 import { Temporal } from '@js-temporal/polyfill'
 import { z } from 'zod'
 import fayettevilleStreets from './fayetteville-streets.json'
+import regionalRoadCatalogs from './regional-road-catalogs.json'
+
+export { streetSearchTerms } from './road-search'
 
 export const localMinute = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
 export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
@@ -54,7 +57,13 @@ export type Plan = z.infer<typeof planSchema>
 export const emptyPlan = (): Plan => ({ version: 1, entries: [], notes: '', noRoadClosuresConfirmed: false })
 export const eventInputSchema = z.object({ title: z.string().trim().min(2).max(160), date: day, regionId: identifier }).strict()
 export type EventInput = z.infer<typeof eventInputSchema>
-export type Region = { id: string; name: string; timeZone: string; center: [number, number]; referenceVersion: string }
+export type RoadBounds = [west: number, south: number, east: number, north: number]
+export type RegionalRoads = { sourceId: string; attribution: string; url: string; edition: string; bounds: RoadBounds; count: number }
+export type Region = { id: string; name: string; timeZone: string; center: [number, number]; referenceVersion: string; regionalRoads?: RegionalRoads }
+function regionalRoadMetadata(id: keyof typeof regionalRoadCatalogs): RegionalRoads {
+  const catalog = regionalRoadCatalogs[id]
+  return { ...catalog, bounds: catalog.bounds as RoadBounds }
+}
 export const fayettevilleRegionId = 'fayetteville'
 export const fayettevilleSourceId = 'fayetteville-fay-streets'
 export const fayettevilleStarterRoadId = 'city-2772'
@@ -64,6 +73,10 @@ export const regions: Region[] = [
   { id: 'demo-east', name: 'Eastern demonstration region', timeZone: 'America/New_York', center: [-78.88, 35.052], referenceVersion: 'synthetic-v1' },
   { id: 'demo-west', name: 'Pacific demonstration region', timeZone: 'America/Los_Angeles', center: [-122.33, 47.605], referenceVersion: 'synthetic-v1' },
   { id: fayettevilleRegionId, name: 'Downtown Fayetteville, NC', timeZone: 'America/New_York', center: [-78.8783, 35.0526], referenceVersion: 'dta-2026-10-11' },
+  { id: 'fayetteville-city', name: 'Fayetteville city limits, NC', timeZone: 'America/New_York', center: [-78.8783, 35.0526],
+    referenceVersion: 'tiger-2026-fayetteville-v1', regionalRoads: regionalRoadMetadata('fayetteville-city') },
+  { id: 'cumberland-county', name: 'Cumberland County, NC', timeZone: 'America/New_York', center: [-78.85, 35.01],
+    referenceVersion: 'tiger-2026-cumberland-v1', regionalRoads: regionalRoadMetadata('cumberland-county') },
 ]
 export type Road = { id: string; label: string; geometry: NonNullable<Geometry>; streetName?: string; blockIds?: string[] }
 const line = (coordinates: number[][]) => ({ type: 'LineString' as const, coordinates: coordinates as [number, number][] })
@@ -79,6 +92,7 @@ export const starterRoadId = (region: Region) => isCityRegion(region.id) ? fayet
 /** Synthetic fixtures are original and fictitious; Fayetteville uses the pinned City snapshot. */
 export function roadsFor(region: Region): Road[] {
   if (isCityRegion(region.id)) return fayettevilleRoads
+  if (region.regionalRoads) return [] // Served in bounded requests by the API.
   const [x, y] = region.center
   return [
     { id: `${region.id}-example`, label: 'Example Street · West Avenue to East Avenue', geometry: { type: 'LineString', coordinates: [[x - .004, y], [x, y], [x + .004, y]] } },
@@ -95,13 +109,13 @@ export function instantFor(value: string, timeZone: string): Temporal.Instant {
   // Reject DST gaps and folds instead of inventing an offset for ambiguous wall time.
   return Temporal.PlainDateTime.from(value).toZonedDateTime(timeZone, { disambiguation: 'reject' }).toInstant()
 }
-export function validatePlan(input: unknown, timeZone: string, region?: Region): Plan {
+export function validatePlan(input: unknown, timeZone: string, region?: Region, lookup = referenceRoadFor): Plan {
   const plan = planSchema.parse(input)
   const ids = new Set<string>()
   for (const item of plan.entries) {
     if (ids.has(item.id)) throw new Error('Each restriction needs a unique ID.')
     ids.add(item.id)
-    if (region) validateReference(item, region)
+    if (region) validateReference(item, region, lookup)
     const start = instantFor(item.startsAt, timeZone)
     const end = instantFor(item.endsAt, timeZone)
     if (Temporal.Instant.compare(end, start) <= 0) throw new Error(`${item.label}: reopening must be after the start.`)
@@ -115,13 +129,14 @@ export function validatePlan(input: unknown, timeZone: string, region?: Region):
   return plan
 }
 /** New references are canonical; old whole-reference records must match the pinned fixture. */
-export function validateReference(item: Restriction, region: Region) {
+export function validateReference(item: Restriction, region: Region, lookup = referenceRoadFor) {
   if (!item.referenceId && !item.reference) {
     if (item.geometry?.type === 'MultiLineString') throw new ReferenceError('Multiple road sections require a reviewed City route.')
     return // Unverified independent geometry or written limits.
   }
-  const road = referenceRoadFor(region, item.referenceId)
+  const road = lookup(region, item.referenceId)
   if (!road) throw new ReferenceError('Unknown or cross-region reference. Keep written limits until reviewed.')
+  if (region.regionalRoads && !item.reference) throw new ReferenceError('A regional road requires its pinned source reference.')
   const expectedAnchor = anchorFor(region, road)
   if (item.reference && (['sourceId', 'datasetVersion', 'featureId', 'measurementCRS'] as const).some(key => item.reference![key] !== expectedAnchor[key])) {
     throw new ReferenceError('Reference source or version changed. Review the pinned reference before saving.')
@@ -193,10 +208,12 @@ export function publicEvents(events: EventRecord[], date?: string): PublicEvent[
   })
 }
 export function geoJSON(events: PublicEvent[]) {
+  const regionalIds = new Set(regions.filter(region => region.regionalRoads).map(region => region.id))
   return { type: 'FeatureCollection' as const, features: events.flatMap(event => event.entries.map(({ geometry, ...entry }) => ({
     type: 'Feature' as const, id: `${event.id}:${entry.id}`, geometry,
     properties: { ...entry, reference: undefined,
-      restrictionId: entry.id, geometryStatus: entry.reference ? (isCityRegion(event.regionId) ? 'source-bound-city-reference' : 'source-bound-synthetic')
+      restrictionId: entry.id, geometryStatus: entry.reference ? (isCityRegion(event.regionId) ? 'source-bound-city-reference'
+        : regionalIds.has(event.regionId) ? 'source-bound-regional-reference' : 'source-bound-synthetic')
         : entry.referenceId ? (isCityRegion(event.regionId) ? 'legacy-whole-city-reference' : 'legacy-whole-synthetic') : geometry ? 'unverified' : 'unmapped',
       sourceId: entry.reference?.sourceId ?? null, datasetVersion: entry.reference?.datasetVersion ?? null,
       featureId: entry.reference?.featureId ?? null, ...(entry.reference?.blockIds ? { sourceBlockIds: entry.reference.blockIds } : {}), measurementCRS: entry.reference?.measurementCRS ?? null,

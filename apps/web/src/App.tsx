@@ -3,6 +3,7 @@ import { anchorFor, emptyPlan, fayettevilleDraftTitle, fayettevilleReference, fa
 import { ApiError, command, read, receipt, type PendingCommand, type Session } from './api'
 import { clearDraft, loadDraft, saveDraft, setDraftScope, pendingCreationKey } from './drafts'
 import { RestrictionLocationPicker } from './RestrictionLocationPicker'
+import { RegionalLocationPicker } from './RegionalLocationPicker'
 import { ReferenceWorkbench } from './ReferenceWorkbench'
 import { PublishedClosures } from './PublishedClosures'
 
@@ -41,7 +42,7 @@ export function App() {
       <a href="/?view=sources" aria-current={view === 'sources' ? 'page' : undefined}>Data sources</a>
       <a href="/?view=developers" aria-current={view === 'developers' ? 'page' : undefined}>Developer API</a>
     </nav><span className="sandbox-badge">{session?.mode === 'isolated-synthetic-preview' ? 'Hosted preview' : session ? 'Local sandbox' : view === 'closures' ? 'Preview' : 'Loading workspace'}</span></header>
-    <div className="sandbox-notice">Plans are synthetic practice data. Downtown Fayetteville streets are real City reference geometry; other demonstration regions use fictitious streets. Nothing here is an official closure notice.{session?.mode === 'isolated-synthetic-preview' && ' This browser has its own workspace, which expires after seven days. Preview publications are visible only in this workspace; keep copies of any work you need.'}</div>
+    <div className="sandbox-notice">Plans are synthetic practice data. Fayetteville and Cumberland County use real street references. The Eastern and Pacific demonstration regions use fictitious streets. Nothing here is an official closure notice.{session?.mode === 'isolated-synthetic-preview' && ' This browser has its own workspace, which expires after seven days. Preview publications are visible only in this workspace; keep copies of any work you need.'}</div>
     <main id="main" tabIndex={-1}>
       {view === 'closures' ? <PublishedClosures />
         : error ? <section className="page"><h1>Workspace unavailable</h1><p role="alert">{error}</p><button onClick={() => window.location.reload()}>Try loading again</button></section>
@@ -103,7 +104,7 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
   const [focusId, setFocusId] = useState('')
   const region = regions.find(r => r.id === event.regionId)!
   const roads = useMemo(() => roadsFor(region), [region.id])
-  const [roadId, setRoadId] = useState(() => roads[0].id)
+  const [roadId, setRoadId] = useState(() => roads[0]?.id ?? '')
   const dirty = JSON.stringify(plan) !== JSON.stringify(event.plan)
   useEffect(() => {
     if (restored.error) return // Preserve incompatible stored drafts until explicitly handled.
@@ -139,11 +140,11 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
     const entry: Restriction = { id: crypto.randomUUID(), label: road?.label ?? 'Written location — review limits', referenceId: road?.id ?? '', geometry: road?.geometry ?? null, ...(road ? { reference: anchorFor(region, road) } : {}), impact: 'full', status: 'planned', direction: 'both',
       startsAt: `${event.date}T09:00`, endsAt: `${event.date}T17:00`, parkingStartsAt: '', accessNotes: '', sourceUrl: '', detour: '' }
     setPlan(value => ({ ...value, entries: [...value.entries, entry], noRoadClosuresConfirmed: false }))
-    if (road && region.id === fayettevilleRegionId) setFocusId(entry.id)
+    if (road && (region.id === fayettevilleRegionId || region.regionalRoads)) setFocusId(entry.id)
   }
   function change(id: string, patch: Partial<Restriction>) { setPlan(value => ({ ...value, entries: value.entries.map(item => item.id === id ? { ...item, ...patch } : item) })) }
   return <>
-    <div className="page-title"><div><p className="context">{region.name} · {event.date}</p><h1>{event.title}</h1><p className="muted">All restriction times use {region.timeZone}. {region.id === fayettevilleRegionId ? 'Reference streets are real; this plan is synthetic practice data.' : 'Boundaries here are illustrative.'}</p></div><span className="state-label">{dirty ? 'Unsaved draft' : `Saved revision ${event.revision}`}</span></div>
+    <div className="page-title"><div><p className="context">{region.name} · {event.date}</p><h1>{event.title}</h1><p className="muted">All restriction times use {region.timeZone}. {region.id === fayettevilleRegionId || region.regionalRoads ? 'Reference streets are real. This plan is synthetic practice data.' : 'Boundaries here are illustrative.'}</p></div><span className="state-label">{dirty ? 'Unsaved draft' : `Saved revision ${event.revision}`}</span></div>
     {storageError && <p role="alert" className="error">{storageError}</p>}
     {error && <p role="alert" className="error">{error}</p>}
     {notice && <p role="status" className="notice">{notice}</p>}
@@ -151,9 +152,10 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
     {(baseRevision !== event.revision || error.includes('elsewhere')) && <p className="notice">Your draft started at revision {baseRevision}; the saved event is revision {event.revision}. Compare before applying it.</p>}
     <div className="map-heading"><h2>Draft map</h2><span>{plan.entries.filter(e => e.status !== 'cancelled').length} active restrictions</span></div>
     <ReferenceWorkbench region={region} plan={plan} focusId={focusId} disabled={busy || !!pending || !!restored.error} revision={event.revision} onChange={change} />
-    <div className="section-heading"><div><h2>Street restrictions</h2><p className="muted">{region.id === fayettevilleRegionId ? 'Choose a street and both ends, select an intersection, or describe the location in words.' : 'Use the named references or describe the location in words.'}</p></div></div>
+    <div className="section-heading"><div><h2>Street restrictions</h2><p className="muted">{region.id === fayettevilleRegionId ? 'Choose a street and both ends, select an intersection, or describe the location in words.' : region.regionalRoads ? 'Search for a street, preview the affected segment, or describe the location in words.' : 'Use the named references or describe the location in words.'}</p></div></div>
     {region.id === fayettevilleRegionId
       ? <RestrictionLocationPicker region={region} roads={roads} disabled={addDisabled} onAdd={addRestriction} />
+      : region.regionalRoads ? <RegionalLocationPicker region={region} disabled={addDisabled} onAdd={addRestriction} />
       : <div className="add-row"><label>Location<select value={roadId} onChange={e => setRoadId(e.target.value)}>{roads.map(road => <option key={road.id} value={road.id}>{road.label}</option>)}<option value="written">Written location · unmapped</option></select></label><button disabled={addDisabled} onClick={() => addRestriction(roads.find(road => road.id === roadId))}>Add restriction</button></div>}
     {!plan.entries.length && <p className="empty-state">No restrictions are recorded. An empty plan does not confirm that roads are open.</p>}
     <ol className="restrictions">{plan.entries.map((entry, i) => <li key={entry.id}><RestrictionFields entry={entry} index={i} disabled={busy || !!pending || !!restored.error} onChange={patch => change(entry.id, patch)} onRemove={() => setPlan(value => ({ ...value, entries: value.entries.filter(e => e.id !== entry.id) }))} /></li>)}</ol>
@@ -191,6 +193,10 @@ function Sources({ sources }: { sources: Session['referenceSources'] }) {
   const [error, setError] = useState('')
   return <section className="page"><p className="context">Engineering reference catalog</p><h1>Connect to source data</h1><p className="intro">Inspect the City’s public layer schema before selecting data for a project. Metadata inspection is read-only; it does not import records or establish reuse rights.</p>
     <h2>Downtown Fayetteville street reference</h2><p>The planner uses the DTA snapshot retrieved on {fayettevilleReference.retrievedOn} with 175 downtown street blocks and 127 intersections. <a href={fayettevilleReference.url} target="_blank" rel="noreferrer">View the City ArcGIS street layer</a>.</p>
+    <h2>City and county street references</h2>
+    <ul>{regions.flatMap(({ id, name, regionalRoads: catalog }) => catalog ? [<li key={id}>
+      {name} ({catalog.count.toLocaleString('en-US')} segments). <a href={catalog.url} target="_blank" rel="noreferrer">{catalog.attribution}</a>.
+    </li>] : [])}</ul>
     {!sources.length && <p className="notice">External source inspection is disabled in this synthetic hosted preview.</p>}<ul className="source-list">{sources.map(source => <li key={source.id}><div><h2>{source.name}</h2><a href={source.url} target="_blank" rel="noreferrer">View upstream ArcGIS layer</a><p className="hint">Provider: City of Fayetteville · Reuse rights unreviewed</p></div><button disabled={!!busy} onClick={async () => { setBusy(source.id); setError(''); setData(null); try { setData(await read(`/api/v1/reference-sources/${source.id}/metadata`)) } catch (e) { setError(message(e)) } finally { setBusy('') } }}>{busy === source.id ? 'Reading schema…' : 'Inspect metadata'}</button></li>)}</ul>
     {error && <p role="alert" className="error">{error}</p>}
     {data && <section className="metadata"><h2>Inspected metadata</h2><dl><dt>Layer</dt><dd>{String(data.name)}</dd><dt>Geometry</dt><dd>{String(data.geometryType)}</dd><dt>Native CRS identifier</dt><dd>{String(data.sourceCrs ?? 'Not advertised')}</dd><dt>Object ID field</dt><dd>{String(data.objectIdField ?? 'Not advertised')}</dd><dt>Pagination advertised</dt><dd>{data.supportsPagination ? 'Yes' : 'No'}</dd><dt>Retrieved</dt><dd>{String(data.retrievedAt)}</dd></dl><p className="notice">Native coordinates may use State Plane units. Do not read them as longitude/latitude. Inspection does not accept this layer into a plan.</p><details><summary>Inspect the sanitized schema JSON</summary><pre>{JSON.stringify(data, null, 2)}</pre></details></section>}
@@ -199,7 +205,7 @@ function Sources({ sources }: { sources: Session['referenceSources'] }) {
 function Developer({ hostedPreview = false }: { hostedPreview?: boolean }) {
   return <section className="page"><p className="context">Engineering integrations</p><h1>Build on reviewed plans</h1><p className="intro">This sandbox exposes published synthetic restrictions as JSON and GeoJSON, including stable feature IDs, local/UTC times and publication versions.</p>
     <h2>{hostedPreview ? 'Try the reader in this browser' : 'Try the public reader'}</h2><pre>{hostedPreview ? "await (await fetch('/api/v1/public/sandbox/closures?format=geojson')).json()" : 'curl "http://127.0.0.1:8788/api/v1/public/sandbox/closures?format=geojson"'}</pre>{hostedPreview && <p>This preview reader uses your browser’s workspace cookie. It does not publish plans across visitors or provide production machine access.</p>}<p>Save and explicitly publish a demonstration plan first. An empty response means there are no published restrictions for that query; it does not mean every street is open.</p><div className="actions"><a href="/api/v1/public/sandbox/closures?format=geojson" target="_blank" rel="noreferrer">Open GeoJSON</a><a href="/api/v1/openapi.json" target="_blank" rel="noreferrer">Open API discovery document</a></div>
-    <h2>Implemented in this sandbox</h2><ul><li>Revision-guarded saves and idempotent operation receipts.</li><li>Published snapshots that remain unchanged during draft edits.</li><li>Explicit public fields; private planning and access notes stay out.</li><li>Downtown Fayetteville and two synthetic regions are available for practice.</li></ul>
+    <h2>Implemented in this sandbox</h2><ul><li>Revision-guarded saves and idempotent operation receipts.</li><li>Published snapshots that remain unchanged during draft edits.</li><li>Explicit public fields; private planning and access notes stay out.</li><li>Downtown Fayetteville, Fayetteville city limits, Cumberland County, and two synthetic regions are available for practice.</li></ul>
     <h2>Next integration work</h2><p>Production identity and scoped machine access, full ArcGIS imports, bbox/cursor catalogs, business/parcel/entrance joins, GIS-client acceptance and signed change subscriptions remain in the implementation backlog.</p>
   </section>
 }

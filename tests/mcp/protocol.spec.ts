@@ -31,7 +31,12 @@ test('discovers just two read tools and returns pinned region coverage', async (
       regions: expect.arrayContaining([expect.objectContaining({
         id: 'fayetteville', timeZone: 'America/New_York',
         reference: expect.objectContaining({ datasetVersion: 'dta-2026-10-11', attribution: expect.stringContaining('City of Fayetteville') }),
-      })]),
+      }), ...[
+        ['fayetteville-city', 'tiger-2026-fayetteville-v1', [-79.112921, 34.97141, -78.773454, 35.208731]],
+        ['cumberland-county', 'tiger-2026-cumberland-v1', [-79.112921, 34.8348619, -78.4946779, 35.266914]],
+      ].map(([id, datasetVersion, bounds]) => expect.objectContaining({ id, timeZone: 'America/New_York', reference: {
+        datasetVersion, bounds, attribution: expect.stringContaining('Census Bureau'), sourceUrl: expect.stringContaining('/2026/'),
+      } }))]),
     })
   })
 })

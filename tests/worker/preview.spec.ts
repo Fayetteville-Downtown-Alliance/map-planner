@@ -28,6 +28,7 @@ test('isolates browser workspaces, denies forged sessions and preserves transact
   } finally { await first.dispose(); await second.dispose() }
 })
 test('hosted preview edits, recovers, publishes and withdraws its own synthetic plan', async ({ page, context, playwright, baseURL }) => {
+  test.setTimeout(60_000)
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/')
@@ -151,4 +152,38 @@ test('hosted preview edits, recovers, publishes and withdraws its own synthetic 
   expect((await (await context.request.get(dtaPath)).json()).data.items).toEqual([])
   expect(errors).toEqual([])
   await page.screenshot({ path: `worker-test-results/${test.info().project.name}-hosted-preview.png`, fullPage: true, scale: 'css' })
+
+  const cityRoads = '/api/v1/regions/fayetteville-city/roads'
+  const city = await context.request.get(`${cityRoads}?search=Person+Street`)
+  expect(city.status()).toBe(200)
+  expect(await city.json()).toMatchObject({ roads: expect.arrayContaining([expect.objectContaining({ streetName: 'Person St' })]) })
+  const outside = await context.request.get(`${cityRoads}?search=Wade+Stedman+Road`)
+  expect(outside.status()).toBe(200)
+  expect(await outside.json()).toMatchObject({ roads: [] })
+
+  await page.getByText('Create an event', { exact: true }).click()
+  await page.getByLabel('Event title').fill('Cumberland County preview fixture')
+  await page.getByLabel('Demonstration region').selectOption('cumberland-county')
+  await page.getByRole('button', { name: 'Create draft event' }).click()
+  await expect(page.getByRole('heading', { name: 'Cumberland County preview fixture' })).toBeVisible()
+  await page.getByLabel('Search streets').fill('Wade Stedman Road')
+  const segment = page.getByRole('radio', { name: /Wade Stedman Rd/ }).first()
+  await segment.check()
+  await expect(page.locator('[data-map-purpose="route-preview"]')).toHaveAttribute('data-map-state', 'ready')
+  await page.getByRole('button', { name: 'Add restriction' }).click()
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click()
+  await expect(page.getByText('Draft saved. The published version has not changed.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Edit reference limits').locator('option')).toHaveCount(2)
+  await page.getByText('Review and publish a saved plan').click()
+  await page.getByLabel('I checked the saved locations, time windows and status.').check()
+  await page.getByRole('button', { name: 'Publish reviewed saved plan' }).click()
+  await expect(page.getByText('Reviewed version published in your preview workspace.')).toBeVisible()
+  const regional = await (await context.request.get('/api/v1/public/sandbox/closures?format=geojson')).json()
+  expect(regional.features).toEqual([expect.objectContaining({ geometry: expect.objectContaining({ type: 'LineString' }), properties: expect.objectContaining({
+    sourceId: 'us-census-tiger-roads', datasetVersion: 'tiger-2026-cumberland-v1', geometryStatus: 'source-bound-regional-reference',
+  }) })])
+  await page.getByRole('button', { name: 'Withdraw publication' }).click()
+  await expect(page.getByText('Publication withdrawn. The saved draft remains available.')).toBeVisible()
+  expect(errors).toEqual([])
 })

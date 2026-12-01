@@ -44,7 +44,7 @@ const geoJsonSnapshot = z.object({
     properties: publicRestrictionSchema.omit({ geometry: true, reference: true }).extend({
       restrictionId: z.string(),
       geometryStatus: z.enum([
-        'source-bound-city-reference', 'source-bound-synthetic', 'legacy-whole-city-reference',
+        'source-bound-city-reference', 'source-bound-regional-reference', 'source-bound-synthetic', 'legacy-whole-city-reference',
         'legacy-whole-synthetic', 'unverified', 'unmapped',
       ]),
       sourceId: z.string().nullable(),
@@ -83,9 +83,9 @@ const regionCoverage = regions.map(region => {
     timeZone: region.timeZone,
     reference: {
       datasetVersion: region.referenceVersion,
-      attribution: city ? 'City of Fayetteville ArcGIS street reference, pinned by DTA' : 'Original synthetic reference geometry',
-      sourceUrl: city ? fayettevilleReference.url : null,
-      bounds: [Math.min(...longitude), Math.min(...latitude), Math.max(...longitude), Math.max(...latitude)] as z.infer<typeof boundsSchema>,
+      attribution: region.regionalRoads?.attribution ?? (city ? 'City of Fayetteville ArcGIS street reference, pinned by DTA' : 'Original synthetic reference geometry'),
+      sourceUrl: region.regionalRoads?.url ?? (city ? fayettevilleReference.url : null),
+      bounds: region.regionalRoads?.bounds ?? [Math.min(...longitude), Math.min(...latitude), Math.max(...longitude), Math.max(...latitude)] as z.infer<typeof boundsSchema>,
     },
   }
 })

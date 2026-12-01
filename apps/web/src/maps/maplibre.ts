@@ -1,6 +1,6 @@
 import { LngLatBounds, Map, NavigationControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl'
 import { geometryParts, roadsFor } from '@map-planner/domain'
-import { restrictions, type MapAdapter, type MapOptions, type MapSnapshot } from './contract'
+import { referenceFeatures, restrictions, type MapAdapter, type MapOptions, type MapSnapshot } from './contract'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import type { Geoman } from '@geoman-io/maplibre-geoman-free'
@@ -12,20 +12,25 @@ export function createMap(options: MapOptions, editing = false): MapAdapter {
     attributionControl: false, cooperativeGestures: true })
   map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
   let disposed = false, loaded = false, geoman: Geoman | undefined, snapshot: MapSnapshot | undefined, previous = '', focusedId = '', queue = Promise.resolve()
-  let handleUpdate = 0
+  let handleUpdate = 0, fitted = false
+  let shownRoads = roadsFor(options.region)
   const update = () => {
     if (!loaded || disposed || !snapshot) return
+    if (snapshot.referenceRoads && shownRoads !== snapshot.referenceRoads) {
+      shownRoads = snapshot.referenceRoads
+      ;(map.getSource('reference') as GeoJSONSource).setData(referenceFeatures(shownRoads))
+    }
     ;(map.getSource('restrictions') as GeoJSONSource).setData(restrictions(snapshot.plan))
     const { focusId, plan } = snapshot
-    if (focusId && focusId !== focusedId) {
-      const added = plan.entries.find(entry => entry.id === focusId && entry.status !== 'cancelled')?.geometry
-      if (added) {
-        focusedId = focusId
-        const bounds = new LngLatBounds()
-        const positions = geometryParts(added).flat()
-        positions.forEach(point => bounds.extend(point))
-        map.fitBounds(bounds, { padding: 28, maxZoom: 16, duration: 0 })
-      }
+    const active = plan.entries.filter(entry => entry.status !== 'cancelled' && entry.geometry)
+    const added = focusId && focusId !== focusedId ? active.find(entry => entry.id === focusId)?.geometry : null
+    const coverage = added ? [added] : options.fitRestrictions && !fitted ? active.flatMap(entry => entry.geometry ?? []) : []
+    if (coverage.length) {
+      fitted = true
+      if (added) focusedId = focusId
+      const bounds = new LngLatBounds()
+      coverage.forEach(geometry => geometryParts(geometry).flat().forEach(point => bounds.extend(point)))
+      map.fitBounds(bounds, { padding: 28, maxZoom: 16, duration: 0 })
     }
     const next = JSON.stringify([snapshot.selectionId, snapshot.handles])
     if (geoman && next !== previous) {
@@ -54,7 +59,7 @@ export function createMap(options: MapOptions, editing = false): MapAdapter {
   }
   map.on('load', () => {
     if (disposed) return
-    map.addSource('reference', { type: 'geojson', data: { type: 'FeatureCollection', features: roadsFor(options.region).map(r => ({ type: 'Feature', id: r.id, geometry: r.geometry, properties: {} })) } })
+    map.addSource('reference', { type: 'geojson', data: referenceFeatures(shownRoads) })
     map.addLayer({ id: 'reference-line', type: 'line', source: 'reference', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#9aaeb5', 'line-width': 6 } })
     map.addSource('restrictions', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
     map.addLayer({ id: 'restriction-line', type: 'line', source: 'restrictions', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': '#b83f27', 'line-width': 8, 'line-dasharray': [2, 1] } })

@@ -1,4 +1,4 @@
-import { planSchema, eventInputSchema, type EventRecord, type Region } from '@map-planner/domain'
+import { planSchema, eventInputSchema, type EventRecord, type Region, type Road } from '@map-planner/domain'
 import { z } from 'zod'
 export type Source = { id: string; name: string; url: string }
 export type Session = { organizationId: string; mode: string; draftScope?: string; regions: Region[]; referenceSources: Source[] }
@@ -14,6 +14,10 @@ export async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
     throw new ApiError(error?.code ?? 'request_failed', error?.message ?? 'The request failed.', response.status)
   }
   return result as T
+}
+export type RegionalRoadPage = { roads: Road[]; nextPage: number | null }
+export function readRegionalRoads(regionId: string, query: Record<string, string>, signal?: AbortSignal) {
+  return read<RegionalRoadPage>(`/api/v1/regions/${encodeURIComponent(regionId)}/roads?${new URLSearchParams(query)}`, signal)
 }
 export type PendingCommand = { id: string; path: string; method: string; body: unknown }
 const recordSchema = eventInputSchema.extend({ id: z.string().uuid(), organizationId: z.literal('sandbox'), revision: z.number().int().nonnegative(), plan: planSchema, publication: z.object({ version: z.number().int().nonnegative(), publishedAt: z.string(), plan: planSchema }).nullable() }).strict()

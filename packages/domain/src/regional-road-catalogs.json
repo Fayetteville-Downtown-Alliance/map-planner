@@ -1,0 +1,28 @@
+{
+  "fayetteville-city": {
+    "sourceId": "us-census-tiger-roads",
+    "edition": "2026",
+    "url": "https://www.census.gov/geographies/mapping-files/2026/geo/tiger-line-file.html",
+    "attribution": "U.S. Census Bureau, 2026 TIGER/Line Shapefiles",
+    "bounds": [
+      -79.112921,
+      34.97141,
+      -78.773454,
+      35.208731
+    ],
+    "count": 13331
+  },
+  "cumberland-county": {
+    "sourceId": "us-census-tiger-roads",
+    "edition": "2026",
+    "url": "https://www.census.gov/geographies/mapping-files/2026/geo/tiger-line-file.html",
+    "attribution": "U.S. Census Bureau, 2026 TIGER/Line Shapefiles",
+    "bounds": [
+      -79.112921,
+      34.8348619,
+      -78.4946779,
+      35.266914
+    ],
+    "count": 24046
+  }
+}
