@@ -5,6 +5,7 @@ import { PlanMap } from './PlanMap'
 import { vendorSideLabels } from './VendorLocations'
 
 type Snapshot = NonNullable<ReturnType<typeof publishedPlan>>
+const eventDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' })
 const restrictionImpacts = { full: 'Closed to traffic', lane: 'Lane restriction', parking: 'Parking only' }
 
 export function PublishedPlan({ id }: { id: string | null }) {
@@ -35,13 +36,16 @@ export function PublishedPlan({ id }: { id: string | null }) {
     </>}
   </section>
 
+  const schedule = new Intl.DateTimeFormat('en-US', {
+    timeZone: snapshot.timeZone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+  })
   const region = regions.find(item => item.id === snapshot.regionId)
   const entries = snapshot.items.filter(item => item.kind === 'restriction')
   const placements = snapshot.items.filter(item => item.kind === 'vendor')
   return <section className="page published-plan">
     <p className="context">Reviewed practice plan</p>
     <h1>{snapshot.title}</h1>
-    <p>{snapshot.date} · {region?.name} · Version {snapshot.publicationVersion}</p>
+    <p>{eventDate.format(new Date(snapshot.date))} · {region?.name} · Version {snapshot.publicationVersion}</p>
     {region && snapshot.items.some(item => item.geometry) && <PlanMap region={region} plan={{ entries, placements }} engine="openlayers" purpose="publication" />}
     <h2>Plan items</h2>
     <ul className="review-list">{snapshot.items.map(item => <li key={item.id}>
@@ -49,7 +53,7 @@ export function PublishedPlan({ id }: { id: string | null }) {
       <div>{item.kind === 'vendor'
         ? ['Vendor location', item.location, vendorSideLabels[item.side], item.pinSource === 'approximate' ? 'Approximate pin' : item.geometry ? 'Map pin' : 'Written location'].filter(Boolean).join(' · ')
         : restrictionImpacts[item.impact]}</div>
-      {item.startsAt && <div>{item.startsAt.replace('T', ' ')} to {item.endsAt.replace('T', ' ')} ({snapshot.timeZone})</div>}
+      {item.startsAtUtc && item.endsAtUtc && <div>{schedule.formatRange(new Date(item.startsAtUtc), new Date(item.endsAtUtc))}</div>}
     </li>)}</ul>
     <div className="actions"><a href={`/?event=${encodeURIComponent(snapshot.id)}`}>Back to planner</a><a href={endpoint}>View published JSON</a></div>
   </section>
