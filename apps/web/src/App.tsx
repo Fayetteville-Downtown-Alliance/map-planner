@@ -1,6 +1,6 @@
 import { VendorLocations, vendorSideLabels } from './VendorLocations'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { anchorFor, clippedGeometry, emptyPlan, fayettevilleDraftTitle, fayettevilleReference, fayettevilleRegionId, maxVendorPlacements, regions, roadsFor, vendorPlacements, type VendorPlacement, type EventRecord, type Plan, type Region, type Restriction, type Road } from '@map-planner/domain'
+import { anchorAtCenter, itemAt, localFromLonLat, siteLayoutGeoJSON, topBearing, anchorFor, clippedGeometry, emptyPlan, fayettevilleDraftTitle, fayettevilleReference, fayettevilleRegionId, maxVendorPlacements, regions, roadsFor, vendorPlacements, type SiteLayout, type VendorPlacement, type EventRecord, type Plan, type Region, type Restriction, type Road } from '@map-planner/domain'
 import { ApiError, command, read, receipt, type PendingCommand, type Session } from './api'
 import { clearDraft, loadDraft, saveDraft, setDraftScope, pendingCreationKey } from './drafts'
 import { RestrictionLocationPicker } from './RestrictionLocationPicker'
@@ -8,6 +8,7 @@ import { RegionalLocationPicker, type StreetLimits } from './RegionalLocationPic
 import { ReferenceWorkbench } from './ReferenceWorkbench'
 import { PublishedPlan } from './PublishedPlan'
 import { PublishedClosures } from './PublishedClosures'
+import { SiteLayoutEditor } from './SiteLayoutEditor'
 
 const root = '/api/v1/organizations/sandbox'
 const impactNames = { full: 'Closed to traffic', lane: 'Lane restriction', parking: 'Parking only' }
@@ -57,7 +58,7 @@ export function App() {
         : <div className="workspace"><aside className="sidebar" aria-label="Events">
           <details className="event-switcher" open={eventsOpen} onToggle={e => setEventsOpen(e.currentTarget.open)}>
             <summary>Your events <span className="event-count">{events.length}</span></summary>
-            <ul className="event-list">{events.map(event => <li key={event.id}><a href={`/?event=${event.id}`} aria-current={selected?.id === event.id ? 'page' : undefined}><strong>{event.title}</strong><span>{event.date} · {event.plan.entries.length} restrictions{event.plan.version === 2 && event.plan.placements.length > 0 ? ` · ${event.plan.placements.length} vendor locations` : ''}</span><span>{event.publication ? `Published version ${event.publication.version}` : 'Draft only'}</span></a></li>)}</ul>
+            <ul className="event-list">{events.map(event => <li key={event.id}><a href={`/?event=${event.id}`} aria-current={selected?.id === event.id ? 'page' : undefined}><strong>{event.title}</strong><span>{event.date} · {event.plan.entries.length} restrictions{vendorPlacements(event.plan).length > 0 ? ` · ${vendorPlacements(event.plan).length} vendor locations` : ''}{event.plan.version === 3 && event.plan.siteLayout ? ' · site layout' : ''}</span><span>{event.publication ? `Published version ${event.publication.version}` : 'Draft only'}</span></a></li>)}</ul>
           </details>
           <NewEvent />
         </aside><section className="editor-space">{selected ? <Editor key={selected.id} initial={selected} hostedPreview={session.mode === 'isolated-synthetic-preview'} onSaved={updated => setEvents(current => current.map(e => e.id === updated.id ? updated : e))} /> : <><h1>{eventId ? 'Event unavailable' : 'Start a street plan'}</h1><p>{eventId ? 'This event is not in the local workspace. Choose an event from the list.' : 'Create a demonstration event to begin.'}</p></>}</section></div>}
@@ -111,6 +112,8 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
   const [reviewed, setReviewed] = useState(false)
   const [includeVendorLocations, setIncludeVendorLocations] = useState(initial.publication?.includeVendorLocations === true)
   const [placementTarget, setPlacementTarget] = useState('')
+  const [siteTarget, setSiteTarget] = useState('')
+  const [siteSelection, setSiteSelection] = useState('')
   const [focusId, setFocusId] = useState('')
   const [adding, setAdding] = useState(() => plan.entries.length === 0)
   const composer = useRef<HTMLDetailsElement>(null)
@@ -150,7 +153,7 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
   }
   async function perform(action: 'save' | 'publish' | 'withdraw') {
     setError(''); setNotice(''); setBusy(true)
-    const attempt: PendingCommand = { id: crypto.randomUUID(), path: `${root}/events/${event.id}/${action === 'save' ? 'plan' : action}`, method: action === 'save' ? 'PATCH' : 'POST', body: { expectedRevision: baseRevision, ...(action === 'save' ? { plan } : {}), ...(action === 'publish' && event.plan.version === 2 ? { includeVendorLocations } : {}) } }
+    const attempt: PendingCommand = { id: crypto.randomUUID(), path: `${root}/events/${event.id}/${action === 'save' ? 'plan' : action}`, method: action === 'save' ? 'PATCH' : 'POST', body: { expectedRevision: baseRevision, ...(action === 'save' ? { plan } : {}), ...(action === 'publish' && event.plan.version >= 2 ? { includeVendorLocations } : {}) } }
     try {
       // Store the exact queued snapshot BEFORE sending, so reload cannot create a new operation.
       saveDraft(event.id, { version: 1, baseRevision, plan, pending: attempt }); setPending(attempt)
@@ -182,19 +185,28 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
       location: '', side: '', geometry: null, pinSource: null, startsAt: '', endsAt: '',
     }
     focusNew.current = `vendor-${item.id}`
-    setPlan(value => ({ ...value, version: 2, placements: [...vendorPlacements(value), item] }))
+    setPlan(value => value.version === 1
+      ? { ...value, version: 2, placements: [...vendorPlacements(value), item] }
+      : { ...value, placements: [...vendorPlacements(value), item] })
+  }
+  function changeSiteLayout(siteLayout: SiteLayout | undefined) {
+    setPlan(value => {
+      const mixed = value.version === 1 ? { ...value, version: 2 as const, placements: [] } : value
+      return { ...mixed, version: 3, siteLayout }
+    })
   }
   function editVendor(id: string, patch: Partial<VendorPlacement>) {
-    setPlan(value => value.version !== 2 ? value : {
+    setPlan(value => value.version === 1 ? value : {
       ...value, placements: value.placements.map(item => item.id === id ? { ...item, ...patch } : item),
     })
   }
   function removeVendor(id: string) {
-    setPlan(value => value.version !== 2 ? value : { ...value, placements: value.placements.filter(item => item.id !== id) })
+    setPlan(value => value.version === 1 ? value : { ...value, placements: value.placements.filter(item => item.id !== id) })
     if (placementTarget === id) setPlacementTarget('')
     document.getElementById('add-vendor-location')?.focus()
   }
   function cancelPlacement() {
+    if (siteTarget) { setSiteTarget(''); return }
     setPlacementTarget('')
     document.getElementById(`vendor-pin-${placementTarget}`)?.focus()
   }
@@ -203,11 +215,40 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
     setFocusId(id)
     setPlacementTarget('')
   }
+  const siteLayout = plan.version === 3 ? plan.siteLayout : undefined
+  const siteMap = useMemo(() => siteLayout ? siteLayoutGeoJSON(siteLayout) : undefined, [siteLayout])
+  const siteTargetItem = siteLayout?.items.find(item => item.id === siteTarget)
+  function placeOnMap(target: string) {
+    setSiteTarget(target); setPlacementTarget('')
+    if (target) document.getElementById('draft-map-heading')?.focus()
+  }
+  /** Map clicks: place a vendor pin, place or move the site or one of its items, or select the site item under the click. */
+  function mapClick(point: [number, number]) {
+    if (placement) { placeVendor(placement.id, point, 'operator'); return }
+    if (!siteLayout) return
+    if (siteTarget === 'site') {
+      changeSiteLayout({ ...siteLayout, anchor: anchorAtCenter(siteLayout, point, siteLayout.anchor ? topBearing(siteLayout.anchor) : 0) })
+      setFocusId(''); window.setTimeout(() => setFocusId('site-boundary')); setSiteTarget('')
+      return
+    }
+    if (!siteLayout.anchor) return
+    const [x, y] = localFromLonLat(siteLayout.anchor, point)
+    if (siteTargetItem) {
+      changeSiteLayout({ ...siteLayout, items: siteLayout.items.map(item => item.id === siteTargetItem.id ? { ...item, x: Math.round(x * 2) / 2, y: Math.round(y * 2) / 2 } : item) })
+      setSiteSelection(siteTargetItem.id); setSiteTarget('')
+      return
+    }
+    const hit = itemAt(siteLayout, x, y)
+    if (hit) setSiteSelection(hit.id)
+  }
   async function compareSaved() {
     try { setLatest(await read<EventRecord>(`${root}/events/${event.id}`)); setError('') }
     catch (error) { setError(message(error)) }
   }
   const editable = !busy && !pending && !restored.error
+  const mapPrompt = editable && placement ? placement.label.trim() || 'this booth'
+    : editable && siteTarget === 'site' ? `the center of ${siteLayout?.name ?? 'the site'}`
+    : editable && siteTargetItem ? siteTargetItem.label || 'this item' : undefined
   const compare = <button type="button" disabled={busy || !!pending} onClick={() => void compareSaved()}>Compare latest saved version</button>
   return <>
     <div className="page-title event-heading">
@@ -243,8 +284,8 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
             : <div className="add-row"><label>Location<select value={roadId} onChange={e => setRoadId(e.target.value)}>{roads.map(road => <option key={road.id} value={road.id}>{road.label}</option>)}<option value="written">Written location · unmapped</option></select></label><button disabled={addDisabled} onClick={() => addRestriction(roads.find(road => road.id === roadId))}>Add restriction</button></div>)}
         </details>
         <ReferenceWorkbench region={region} plan={plan} focusId={focusId} disabled={!editable} revision={event.revision} onChange={change}
-          placement={editable && placement ? placement.label.trim() || 'this booth' : undefined} onCancelPlacement={cancelPlacement}
-          onPlacePosition={editable && placement ? point => placeVendor(placement.id, point, 'operator') : undefined} />
+          placement={mapPrompt} onCancelPlacement={cancelPlacement} site={siteMap} siteSelectionId={siteSelection}
+          onPlacePosition={mapPrompt || siteLayout?.anchor ? point => { if (mapPrompt || !siteTarget) mapClick(point) } : undefined} />
         <div className="restriction-list">
           {!plan.entries.length && <p className="empty-state">{plan.noRoadClosuresConfirmed ? 'No road or parking restrictions confirmed for this event.' : 'No restrictions are recorded.'}</p>}
           {plan.entries.length > 0 && <p className="hint schedule-zone">Times use {region.timeZone === 'America/New_York' ? 'Eastern Time' : region.timeZone === 'America/Los_Angeles' ? 'Pacific Time' : region.timeZone}.</p>}
@@ -260,6 +301,9 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
         </div>
       </div>
     </section>
+
+    <SiteLayoutEditor eventId={event.id} regionId={event.regionId} value={siteLayout} disabled={!editable} onChange={changeSiteLayout}
+      selectedId={siteSelection} onSelect={setSiteSelection} mapTarget={siteTarget} onPlaceOnMap={placeOnMap} />
 
     {!startingEmpty && <div className="save-bar">
       <button className="primary" disabled={!editable || !dirty} onClick={() => void perform('save')}>{busy ? 'Working…' : 'Save draft'}</button>

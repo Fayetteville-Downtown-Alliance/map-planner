@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { createApp } from './app'
 import { PlannerStore } from './store'
-import { anchorFor, clippedGeometry, emptyPlan, regions, roadsFor, type Plan } from '@map-planner/domain'
+import { anchorFor, clippedGeometry, emptyPlan, regions, roadsFor, siteLayoutPresets, type Plan } from '@map-planner/domain'
 let store: PlannerStore
 let app: ReturnType<typeof createApp>
 beforeEach(() => { store = new PlannerStore(':memory:'); app = createApp(store, { sandbox: true }) })
@@ -235,4 +235,30 @@ it('saves vendor placements without changing closure snapshots and shares them o
   expect((await request('public/other/plans/' + created.id)).status).toBe(404)
   expect((await request(`${path}/withdraw`, 'POST', { expectedRevision: 5 })).status).toBe(200)
   expect((await request(publicPath)).status).toBe(404)
+})
+
+it('saves v3 site layouts in the revisioned plan while keeping them out of public projections', async () => {
+  const created = await (await request('organizations/sandbox/events', 'POST', input)).json()
+  const path = `organizations/sandbox/events/${created.id}`
+  const publicPath = `public/sandbox/plans/${created.id}`
+  const layout = siteLayoutPresets[0].layout
+  const planV3 = { ...plan, version: 3, placements: [], siteLayout: layout }
+
+  const saved = await request(`${path}/plan`, 'PATCH', { expectedRevision: 0, plan: planV3 })
+  expect(saved.status).toBe(200)
+  expect((await saved.json()).plan).toMatchObject({ version: 3, siteLayout: layout })
+  expect(store.get('sandbox', created.id).plan).toMatchObject({ version: 3, siteLayout: layout })
+
+  const downgrade = await request(`${path}/plan`, 'PATCH', { expectedRevision: 1, plan: { ...plan, version: 2, placements: [] } })
+  expect(downgrade.status).toBe(409)
+  expect((await downgrade.json()).error.code).toBe('plan_version_required')
+  expect(store.get('sandbox', created.id).plan).toMatchObject({ version: 3, siteLayout: layout })
+
+  expect((await request(`${path}/publish`, 'POST', { expectedRevision: 1, includeVendorLocations: false })).status).toBe(200)
+  const publicPlan = await (await request(publicPath)).json()
+  expect(publicPlan.items.map((item: { kind: string }) => item.kind)).toEqual(['restriction'])
+  expect(JSON.stringify(publicPlan)).not.toContain('siteLayout')
+  const closureFeed = await (await request('public/sandbox/closures?format=geojson')).text()
+  expect(closureFeed).not.toContain('siteLayout')
+  expect(closureFeed).not.toContain('Chess Park')
 })

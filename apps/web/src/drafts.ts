@@ -1,10 +1,13 @@
 import { z } from 'zod'
-import { legacyPlanSchema, mixedPlanSchema, maxVendorPlacements, restrictionSchema, vendorPlacementSchema, type Plan } from '@map-planner/domain'
+import { legacyPlanSchema, mixedPlanSchema, siteLayoutPlanSchema, maxVendorPlacements, restrictionSchema, vendorPlacementSchema, type Plan } from '@map-planner/domain'
 import type { PendingCommand } from './api'
 const draftEntries = z.array(restrictionSchema.extend({ label: z.string().max(160), startsAt: z.string().max(160), endsAt: z.string().max(160), parkingStartsAt: z.string().max(160), sourceUrl: z.string().max(500) })).max(32)
 const draftPlan = z.discriminatedUnion('version', [
   legacyPlanSchema.extend({ entries: draftEntries }),
   mixedPlanSchema.extend({ entries: draftEntries, placements: z.array(vendorPlacementSchema.extend({
+    label: z.string().max(120), startsAt: z.string().max(160), endsAt: z.string().max(160),
+  })).max(maxVendorPlacements) }),
+  siteLayoutPlanSchema.extend({ entries: draftEntries, placements: z.array(vendorPlacementSchema.extend({
     label: z.string().max(120), startsAt: z.string().max(160), endsAt: z.string().max(160),
   })).max(maxVendorPlacements) }),
 ])

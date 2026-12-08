@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { emptyPlan, geoJSON, instantFor, onDay, publicEvents, regions, roadsFor, validatePlan, type Restriction, type EventRecord } from './index'
+import { emptyPlan, geoJSON, instantFor, onDay, planSchema, publicEvents, regions, roadsFor, siteLayoutPresets, validatePlan, type Restriction, type EventRecord } from './index'
 const entry: Restriction = { id: 'road-1', label: 'Written limits', referenceId: '', geometry: null, impact: 'full', status: 'planned', direction: 'both', startsAt: '2026-11-20T22:00', endsAt: '2026-11-21T02:00', parkingStartsAt: '2026-11-20T20:00', accessNotes: 'PRIVATE LOADING CODE', sourceUrl: '', detour: '' }
 describe('plan and regional time', () => {
+  it('accepts v3 private site layout fields while preserving v1 and v2 plans', () => {
+    const v1 = emptyPlan()
+    const placement = { kind: 'vendor' as const, id: 'booth-1', label: 'Booth 01', location: 'Lot', side: '', geometry: null, pinSource: null, startsAt: '', endsAt: '' }
+    const v2 = { ...v1, version: 2 as const, placements: [placement] }
+    const siteLayout = siteLayoutPresets[0].layout
+    const v3 = { ...v2, version: 3 as const, siteLayout }
+
+    expect(planSchema.parse(v1)).toEqual(v1)
+    expect(planSchema.parse(v2)).toEqual(v2)
+    expect(validatePlan(v3, regions[0].timeZone)).toEqual(v3)
+    expect(validatePlan({ ...v3, siteLayout: undefined }, regions[0].timeZone)).toMatchObject({ version: 3 })
+    expect(() => planSchema.parse({ ...v3, siteLayout: { ...siteLayout, items: [{ ...siteLayout.items[0], kind: 'stage' }] } })).toThrow()
+    expect(() => planSchema.parse({ ...v3, siteLayout: { ...siteLayout, unreviewed: true } })).toThrow()
+  })
   it('rejects duplicate IDs and contradictory no-restrictions confirmation', () => {
     expect(() => validatePlan({ ...emptyPlan(), entries: [entry, entry] }, regions[0].timeZone)).toThrow(/unique/)
     expect(() => validatePlan({ ...emptyPlan(), entries: [entry], noRoadClosuresConfirmed: true }, regions[0].timeZone)).toThrow(/active/)

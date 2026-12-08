@@ -104,7 +104,7 @@ export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', 
     return () => { disposed = true; window.clearTimeout(timeout); adapter.current?.dispose(); adapter.current = null; target.replaceChildren(); target.classList.remove('maplibregl-map') }
   }, [region.id, engine, purpose, picking])
   useEffect(() => { adapter.current?.update(snapshot.current) }, [plan, handles, selectionId, focusId, referenceRoads, streetGuide, pickPoints])
-  return <figure className="map-figure" data-map-purpose={purpose} data-map-engine={engine} data-map-state={failure ? 'failed' : ready ? 'ready' : 'loading'}>
+  return <figure className="map-figure" data-site-items={plan.site?.features.length ? plan.site.features.length - 1 : undefined} data-map-purpose={purpose} data-map-engine={engine} data-map-state={failure ? 'failed' : ready ? 'ready' : 'loading'}>
     <div ref={container} className="map-canvas" role="region" aria-label={`${restrictionsLabel} in ${region.name}`} tabIndex={0} />
     {failure && <p role="status" className="map-fallback">{failure}</p>}
     {catalog && matchingWindow && matchingWindow.roads === null && <div className="actions">
@@ -115,6 +115,7 @@ export function PlanMap({ region, plan, engine = 'maplibre', purpose = 'draft', 
       ? <>Street data from <a href={catalog.url} target="_blank" rel="noreferrer">{catalog.attribution}</a>.</>
       : real ? <>Gray lines are real downtown Fayetteville reference streets from the <a href={fayettevilleReference.url} target="_blank" rel="noreferrer">City of Fayetteville ArcGIS Fay_streets layer</a>, a pinned snapshot dated {fayettevilleReference.retrievedOn}.</> : 'Gray lines are fictitious reference streets.'}
       {sites.some(site => site.geometry) && <span className="vendor-map-legend"><span className="vendor-map-key" aria-hidden="true" />Vendor locations</span>}
+      {!!plan.site?.features.length && <span className="vendor-map-legend"><span className="site-map-key" aria-hidden="true" />Site layout: {plan.site.features.length - 1} items. Select one on the map to edit it below.</span>}
     </figcaption>
   </figure>
 }
