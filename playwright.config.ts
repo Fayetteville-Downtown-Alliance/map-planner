@@ -9,5 +9,5 @@ export default defineConfig({
     { name: 'phone-webkit', use: { ...devices['iPhone 13'], viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' } },
   ],
   webServer: { command: 'npm run preview:sandbox', url: 'http://127.0.0.1:8788/api/health', reuseExistingServer: false, timeout: 30_000,
-    env: { MAP_PLANNER_DB: `.data/browser-${process.pid}.sqlite` } },
+    env: { MAP_PLANNER_DB: `.data/browser-${process.pid}.sqlite`, MAP_PLANNER_NEARBY_SOURCE: 'fixture' } },
 })

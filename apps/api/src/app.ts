@@ -2,8 +2,8 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { PlanValidationError, ReferenceError, eventInputSchema, publishedPlan, publishedPlanSchema, regions, roadsFor } from '@map-planner/domain'
-import { inspectLayer, referenceSources } from '@map-planner/gis'
+import { PlanValidationError, ReferenceError, eventInputSchema, nearbyQuerySchema, nearbyResultSchema, nearbyWindows, publishedPlan, publishedPlanSchema, regions, roadsFor, type NearbyResult } from '@map-planner/domain'
+import { inspectLayer, lookupNearby, referenceSources, type NearbyLookup, type NearbyLookupResult } from '@map-planner/gis'
 import { PlannerStore, StoreError } from './planner-store'
 import { closureQuerySchema, closureSnapshotResponse, readPublishedClosures } from './closure-reader'
 import { findStreetDetails, queryRegionalRoads } from './regional-roads'
@@ -24,7 +24,10 @@ const currentEasternDate = (now = new Date()) => {
   const parts = Object.fromEntries(easternFormatter.formatToParts(now).map(part => [part.type, part.value]))
   return `${parts.year}-${parts.month}-${parts.day}`
 }
-export function createApp(store: PlannerStore, options: { sandbox: boolean; fetcher?: typeof fetch; hostedPreview?: boolean; buildRevision?: string }) {
+const isCalendarDate = (date: string) => { const d = new Date(`${date}T12:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === date }
+const roundCoordinate = (value: number) => Math.round(value * 1e5) / 1e5
+export function createApp(store: PlannerStore, options: { sandbox: boolean; fetcher?: typeof fetch; hostedPreview?: boolean; buildRevision?: string
+  nearbyFetcher?: typeof fetch; nearbyLookup?: (lookup: NearbyLookup) => Promise<NearbyLookupResult> }) {
   if (!options.sandbox) throw new Error('Only the local synthetic sandbox is supported. Production authentication is not implemented.')
   const app = new Hono()
   app.use('/api/*', async (c, next) => {
@@ -78,6 +81,34 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
       return c.json(store.update('sandbox', c.req.param('event'), id, body.expectedRevision, action, choice))
     })
   }
+  // Private planner context from public City and County layers: never stored in plans, published or offered in closure feeds.
+  const nearbyLookup = options.nearbyLookup ?? ((lookup: NearbyLookup) => lookupNearby(lookup, options.nearbyFetcher))
+  const nearbyCache = new Map<string, { expires: number; result: NearbyResult }>()
+  const nearbyLookups: number[] = []
+  const nearbyUnavailable = { error: { code: 'source_unavailable', message: 'Nearby development and permit sources could not be read. Your plan is unchanged; try again later.' } }
+  app.get(`${orgPath}/nearby`, async c => {
+    if (options.hostedPreview) return c.json({ error: { code: 'preview_disabled', message: 'Nearby development and permit lookups are disabled in the hosted synthetic preview.' } }, 403)
+    const query = nearbyQuerySchema.parse(c.req.query())
+    if (!isCalendarDate(query.date)) return c.json({ error: { code: 'validation', message: 'date: Use a real calendar date (YYYY-MM-DD).' } }, 400)
+    const center = { lon: roundCoordinate(query.lon), lat: roundCoordinate(query.lat) }
+    const today = currentEasternDate(), windows = nearbyWindows(query.date)
+    const key = JSON.stringify([center.lon, center.lat, query.radius, query.date, today])
+    const now = Date.now()
+    const cached = nearbyCache.get(key)
+    if (cached && cached.expires > now) return c.json(cached.result)
+    while (nearbyLookups.length && nearbyLookups[0] < now - 60_000) nearbyLookups.shift()
+    if (nearbyLookups.length >= 20) { c.header('Retry-After', '60'); return c.json({ error: { code: 'source_rate_limit', message: 'Nearby lookups are limited to 20 per minute in this sandbox. Try again in one minute.' } }, 429) }
+    nearbyLookups.push(now)
+    let found: NearbyLookupResult
+    try { found = await nearbyLookup({ ...center, radiusM: query.radius, today, windows }) }
+    catch (error) { console.error('[map-planner] Nearby lookup failed', { name: error instanceof Error ? error.name : 'Error' }); return c.json(nearbyUnavailable, 502) }
+    const parsed = nearbyResultSchema.safeParse({ center, radiusM: query.radius, windows, items: found.items, sources: found.sources })
+    if (!parsed.success) { console.error('[map-planner] Nearby result was invalid', { paths: parsed.error.issues.slice(0, 5).map(i => i.path.join('.')) }); return c.json(nearbyUnavailable, 502) }
+    if (parsed.data.sources.every(source => source.error !== undefined)) return c.json(nearbyUnavailable, 502)
+    for (const [k, entry] of nearbyCache) if (entry.expires <= now) nearbyCache.delete(k)
+    nearbyCache.set(key, { expires: now + 10 * 60_000, result: parsed.data })
+    return c.json(parsed.data)
+  })
   app.get('/api/v1/regions/:region/roads', c => {
     const region = regions.find(r => r.id === c.req.param('region'))
     if (!region) return c.json({ error: { code: 'not_found', message: 'Unknown region.' } }, 404)
