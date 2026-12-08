@@ -99,15 +99,18 @@ export class PlannerStore {
         }
       }
       if (action === 'publish') {
-        if (plan.version >= 2 && typeof input !== 'boolean') {
+        const choice: { includeVendorLocations?: unknown; includeSiteLayout?: unknown } = typeof input === 'object' && input !== null ? input : { includeVendorLocations: input }
+        if (plan.version >= 2 && typeof choice.includeVendorLocations !== 'boolean') {
           throw new StoreError(409, 'plan_version_required', 'Reload the editor to review which vendor locations will be published.')
         }
-        const includeVendorLocations = input === true && vendorPlacements(plan).length > 0
-        if (!plan.entries.some(item => item.status !== 'cancelled') && !includeVendorLocations) {
-          throw new StoreError(400, 'no_active_restrictions', 'Save a restriction or include saved vendor locations before publishing.')
+        // The site layout stays private unless the publisher explicitly includes it.
+        const includeVendorLocations = choice.includeVendorLocations === true && vendorPlacements(plan).length > 0
+        const includeSiteLayout = choice.includeSiteLayout === true && plan.version === 3 && !!plan.siteLayout
+        if (!plan.entries.some(item => item.status !== 'cancelled') && !includeVendorLocations && !includeSiteLayout) {
+          throw new StoreError(400, 'no_active_restrictions', 'Save a restriction, or include saved vendor locations or the site layout, before publishing.')
         }
         publication = { version: event.revision + 1, publishedAt: new Date().toISOString(), plan: structuredClone(plan),
-          ...(includeVendorLocations ? { includeVendorLocations: true } : {}) }
+          ...(includeVendorLocations ? { includeVendorLocations: true } : {}), ...(includeSiteLayout ? { includeSiteLayout: true } : {}) }
       }
       if (action === 'withdraw') publication = null
       // Saved drafts do not change or implicitly withdraw an existing reviewed snapshot.

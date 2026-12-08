@@ -138,3 +138,48 @@ test('setup crew moves a whole tent group with one drag and undoes it', async ({
   await page.getByRole('button', { name: 'Redo' }).click()
   expect(await y('tent-1')).toBe(after[0])
 })
+
+test('visitor opens the reviewed site layout with the vendor directory', async ({ page, request }) => {
+  const response = await request.post('/api/v1/organizations/sandbox/events', {
+    headers: { 'X-Map-Planner-Sandbox': '1', 'Idempotency-Key': crypto.randomUUID() },
+    data: { title: 'Synthetic public layout', regionId: 'fayetteville', date: '2026-12-12' },
+  })
+  const { id } = await response.json()
+  await page.goto(`/?event=${id}`)
+  await page.getByText('Event site layout', { exact: true }).click()
+  await page.getByRole('button', { name: /Start from Arts Council lot/ }).click()
+  await page.getByRole('textbox', { name: 'Vendor for Tent 01' }).fill('Synthetic Pottery Co')
+  await page.getByRole('textbox', { name: 'Vendor for Tent 09' }).fill('Synthetic Kettle Corn')
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click()
+  await expect(page.getByText('Draft saved. The published version has not changed.')).toBeVisible()
+
+  // The organizer reviews exactly what will be public, then publishes without any road restriction.
+  await page.getByText('Review and publish a saved plan').click()
+  const publish = page.getByRole('button', { name: 'Publish reviewed saved plan' })
+  await page.getByLabel('I checked the saved locations, time windows and status.').check()
+  await expect(publish).toBeDisabled()
+  await page.getByLabel('Include the site layout for vendors and visitors').check()
+  await expect(page.getByText('Tent 01: Synthetic Pottery Co')).toBeVisible()
+  await expect(page.getByText(/Item notes, tent sides, table counts and cooking stay private|Item notes stay private/)).toBeVisible()
+  await page.getByLabel('I checked the saved locations, time windows and status.').check()
+  await publish.click()
+  await expect(page.getByRole('link', { name: 'Open published plan' })).toBeVisible()
+
+  await page.goto(`/?view=plan&event=${id}`)
+  const drawing = page.getByRole('group', { name: /site layout drawing/ })
+  await expect(drawing.locator('[data-kind=tent]')).toHaveCount(15)
+  const directory = page.locator('.vendor-directory')
+  await expect(directory.getByText('Synthetic Kettle Corn')).toBeVisible()
+  await expect(directory.locator('li').first()).toContainText('Synthetic Pottery Co')
+  await expect(page.getByRole('listitem').filter({ hasText: 'Chess Park: mahjong competition' })).toBeVisible()
+  await expect(page.locator('[data-map-purpose=publication]')).toHaveAttribute('data-site-items', /\d+/)
+
+  // A visitor taps a tent to see who is there; nothing in the view can move it.
+  await drawing.locator('[data-item-id=tent-9]').click()
+  await expect(page.getByRole('status').filter({ hasText: 'Tent 09: Synthetic Kettle Corn' })).toBeVisible()
+  const width = page.viewportSize()!.width
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  await page.screenshot({ path: test.info().outputPath('published-site-layout.png'), fullPage: true })
+  const json = await (await request.get(`/api/v1/public/sandbox/plans/${id}`)).text()
+  expect(json).not.toMatch(/"notes"|"sides"|"tables"|"cooking"/)
+})

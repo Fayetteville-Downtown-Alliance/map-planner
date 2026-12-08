@@ -192,6 +192,9 @@ body{overflow-wrap:anywhere}input,select,textarea,.form-grid>label{min-width:0}l
 .layout-figure { margin: 0; overflow: auto; max-height: 85vh; border: 1px solid #aebfc6; border-radius: 6px; background: #fff; touch-action: pan-x pan-y; overscroll-behavior: contain; }
 .layout-figure svg { display: block; width: 100%; max-width: none; height: auto; user-select: none; -webkit-user-select: none; }
 .layout-figure .sl-item { touch-action: none; }
+.published-site .layout-figure-wrap, .published-site .site-plan-selection { max-width: 760px; }
+.published-site .layout-figure svg { margin: 0 auto; }
+.published-site .site-plan-selection { margin: .5rem 0 0; }
 .layout-print-title { display: none; }
 .layout-back { display: none; justify-self: start; }
 .layout-panel h3:focus-visible { outline: 3px solid #0b63ce; outline-offset: 3px; }
