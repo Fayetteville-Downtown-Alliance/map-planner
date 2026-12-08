@@ -62,3 +62,11 @@ Research and bounded query receipts are in [engineering/GIS integrations](10-eng
 - D12: Prioritize PostGIS over D1 in the production spatial-backend evaluation because parcel/business/entrance joins and engineering data are now explicit requirements. No production backend, budget or infrastructure is approved/provisioned by that evaluation order.
 
 - D13: Select OpenLayers for the bounded local source-limit editor after actual desktop Modify gesture/cancel and equivalent numeric/save/publish flows; keep MapLibre/Geoman comparison paths. Source references and geometry remain domain/API authority. QGIS 3.34.4 and PostGIS 3.4.2 synthetic CI proofs passed; production/client/load acceptance remains separate. See [ADR 002](../implementation/adr-002-source-bound-gis.md).
+
+## Nearby development and permits — December 8, 2026
+
+- D14: The Nearby lookup is private planner context only. Results are fetched on request for one event, cached briefly in memory, and never stored in plans, published, added to closure feeds or exposed through the MCP server. The hosted preview refuses the lookup. See [nearby context](13-nearby-context.md) and the [source inventory](02-source-inventory.md#nearby-lookup-sources-read-only).
+
+| ID | Decision | Default proposal | Needed before |
+|---|---|---|---|
+| Q12 | City and County terms for using the TRC layer and the EnerGov permits service in a planner tool; report the County permits service's stale export (newest application 2026-09-07) to County GIS | Show both as rights unreviewed and the County source as stale; ask the City and County GIS teams | Any production use of the Nearby lookup |

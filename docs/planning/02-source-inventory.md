@@ -24,6 +24,20 @@ Source revision: `66a0ebc2510d4ffb0db403fdee10d378ddc57d42`. SHA-256 values are 
 - Real recipient lists, historical outbound jobs, provider email assumptions or automatic publication hooks.
 - Event-specific Homecoming/parade presets into generic production behavior; use authorized/synthetic regression examples only.
 
+## Nearby lookup sources (read only)
+
+Used by the private "Nearby development and permits" panel; see [nearby context](13-nearby-context.md). Only bounded per-event lookups are made: one point, a radius of at most 800 m, at most 50 records per request, plus one hourly statistics query per source for freshness. Nothing is bulk imported, stored, published or committed; tests use invented fixtures only. Rights for both sources are unreviewed (Q11, Q12).
+
+| Source id | URL | What is used | Currency (observed 2026-12-08) |
+|---|---|---|---|
+| `fayetteville-trc` | `https://services.arcgis.com/j3zNT485kmwrBtMJ/arcgis/rest/services/Map/FeatureServer/0` (feeds the public "TRC Locations" dashboard) | City Technical Review Committee cases within the radius whose meeting date falls in the event's window; newest `USER_Pre_Application_Received` for freshness | Live: edited 2026-12-08; 267 cases since January 2025 |
+| `cumberland-permits` | `https://gis.co.cumberland.nc.us/server/rest/services/Planning/Permits/MapServer/1` | County EnerGov `(Commercial)` building permits, `Temporary Power`, and `Fire` special-event, tent and fireworks permits applied in the event's window; newest `APPLYDATE` for freshness | **Stale:** newest application 2026-09-07 among 83,756 permits; impossible issue dates such as 3021-03-30 (and 2028–2029 on septic permits) exist and are read as no date |
+
+Field allowlists, requested by name in `outFields`, never `*`:
+
+- `fayetteville-trc`: `OBJECTID, USER_Case__, USER_Name_of_Development, USER_Location, USER_Use, USER_Type_of_Review, USER_Units, USER_TRC_Date, USER_Status`. Excluded: `USER_Engineer`, `USER_PIN` and every other field. `USER_Status` is empty on 266 of 267 rows, so no lifecycle is shown.
+- `cumberland-permits`: `OBJECTID, PERMITNUMBER, STATUS, TYPE, WORK_CLASS, JURISDICTION, FULLADD, APPLYDATE, ISSUEDATE`. Excluded: `ASSIGNED_TO`, `DESCRIPTION`, inspector names and every other field, plus the service's Code Enforcement and Environmental Health layers.
+
 ## Candidate files
 
 This intentionally broad inventory includes tests and integration boundaries to inspect; it is not an installable source tree. Every selected file must receive an import/dependency and privacy/license review before copying.
