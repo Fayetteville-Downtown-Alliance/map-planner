@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import React, { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { VendorRoster } from './VendorRoster'
-import { arrangeTents, blankSiteLayout, footprint, rotateSite, siteDimensions, topBearing, itemName, maxSiteItems, newSiteItem, presetsForRegion, reviewSiteLayout, siteItemCatalog,
+import { arrangeTents, blankSiteLayout, footprint, moveItems, removeItems, rotateItems, rotateSite, tentGroupOf, siteDimensions, topBearing, itemName, maxSiteItems, newSiteItem, presetsForRegion, reviewSiteLayout, siteItemCatalog,
   siteItemKinds, vendorKinds, type SiteItem, type SiteItemKind, type SiteLayout } from '@map-planner/domain'
 
 const addableKinds: SiteItemKind[] = ['tent', 'table', 'food-truck', 'trash-can', 'seating', 'generator', 'extinguisher', 'activity',
@@ -86,6 +86,36 @@ function BlankSite({ disabled, onStart }: { disabled: boolean; onStart(layout: S
   </fieldset>
 }
 
+/**
+ * Undo history for the layout. Every change counts, including map placements made outside this editor; bursts that
+ * share a key (typing in one field, repeated arrow moves of one selection) within a second become one step.
+ */
+function useLayoutHistory(layout: SiteLayout, onChange: (value: SiteLayout | undefined) => void) {
+  const known = useRef(layout), past = useRef<SiteLayout[]>([]), future = useRef<SiteLayout[]>([])
+  const last = useRef({ key: '', at: 0 }), pendingKey = useRef('')
+  const [, rerender] = useState(0)
+  useEffect(() => {
+    if (layout === known.current) return
+    const key = pendingKey.current, now = performance.now()
+    pendingKey.current = ''
+    if (!key || key !== last.current.key || now - last.current.at > 1000) past.current = [...past.current.slice(-49), known.current]
+    last.current = { key, at: now }
+    future.current = []; known.current = layout; rerender(n => n + 1)
+  }, [layout])
+  const step = (from: React.MutableRefObject<SiteLayout[]>, to: React.MutableRefObject<SiteLayout[]>) => {
+    const target = from.current.at(-1)
+    if (!target) return
+    from.current = from.current.slice(0, -1); to.current = [...to.current, known.current]
+    known.current = target; last.current = { key: '', at: 0 }
+    onChange(target); rerender(n => n + 1)
+  }
+  return {
+    change: (next: SiteLayout, key = '') => { pendingKey.current = key; onChange(next) },
+    undo: () => step(past, future), redo: () => step(future, past),
+    canUndo: past.current.length > 0, canRedo: future.current.length > 0,
+  }
+}
+
 function LayoutWorkspace({ eventId, layout, disabled, selectedId, onSelect, onChange, confirmRemove, setConfirmRemove, mapTarget, onPlaceOnMap, printTitle }: {
   eventId: string; layout: SiteLayout; disabled: boolean; selectedId: string; onSelect(id: string): void
   onChange(value: SiteLayout | undefined): void; confirmRemove: boolean; setConfirmRemove(value: boolean): void
@@ -95,7 +125,11 @@ function LayoutWorkspace({ eventId, layout, disabled, selectedId, onSelect, onCh
   const editorHeading = useRef<HTMLHeadingElement>(null)
   const [reveal, setReveal] = useState(0)
   // On a phone the editor sits below the drawing; bring it into view when an item is tapped.
-  const activate = (id: string) => { onSelect(id); if (window.matchMedia?.('(max-width: 760px)').matches) setReveal(n => n + 1) }
+  const activate = (id: string, additive = false) => {
+    if (additive) { select(chosen.includes(id) ? chosen.filter(other => other !== id) : [...chosen, id]); return }
+    select([id])
+    if (window.matchMedia?.('(max-width: 760px)').matches) setReveal(n => n + 1)
+  }
   useEffect(() => {
     if (!reveal) return
     editorHeading.current?.scrollIntoView?.({ block: 'start' }); editorHeading.current?.focus({ preventScroll: true })
@@ -103,48 +137,76 @@ function LayoutWorkspace({ eventId, layout, disabled, selectedId, onSelect, onCh
   const review = useMemo(() => reviewSiteLayout(layout), [layout])
   const selected = layout.items.find(item => item.id === selectedId)
   const problemIds = new Set(review.findings.filter(f => f.severity === 'problem').flatMap(f => f.itemIds))
-  const update = (items: SiteItem[]) => onChange({ ...layout, items })
-  const patchItem = (id: string, patch: Partial<SiteItem>) => update(layout.items.map(item => item.id === id ? { ...item, ...patch } : item))
-  const removeItem = (id: string) => { update(layout.items.filter(item => item.id !== id)); onSelect('') }
-  const add = (kind: SiteItemKind) => { const item = newSiteItem(kind, layout); update([...layout.items, item]); onSelect(item.id) }
+  const history = useLayoutHistory(layout, onChange)
+  const update = (items: SiteItem[], key = '') => history.change({ ...layout, items }, key)
+  const patchItem = (id: string, patch: Partial<SiteItem>) => update(layout.items.map(item => item.id === id ? { ...item, ...patch } : item), `${id}:${Object.keys(patch).join(',')}`)
+  // The primary selection is shared with the map; Shift adds more items for group moves.
+  const [selection, setSelection] = useState<string[]>(selectedId ? [selectedId] : [])
+  useEffect(() => { setSelection(current => !selectedId ? [] : current.includes(selectedId) ? current : [selectedId]) }, [selectedId])
+  const chosen = selection.filter(id => layout.items.some(item => item.id === id))
+  const select = (ids: string[]) => { setSelection(ids); onSelect(ids.at(-1) ?? '') }
+  const removeItem = (id: string) => { update(layout.items.filter(item => item.id !== id)); select([]) }
+  const moveSelection = (ids: string[], dx: number, dy: number) => history.change(moveItems(layout, ids, dx, dy), `move:${ids.join(',')}`)
+  const rotateSelection = (ids: string[]) => history.change(rotateItems(layout, ids))
+  const removeSelection = (ids: string[]) => { history.change(removeItems(layout, ids)); select([]) }
+  const undoKeys = (event: KeyboardEvent) => {
+    if (!(event.ctrlKey || event.metaKey) || disabled) return
+    const target = event.target as HTMLElement
+    if (target.closest('input, textarea, select, [contenteditable]')) return // fields keep their own undo
+    const key = event.key.toLowerCase()
+    if (key === 'z' && !event.shiftKey) { event.preventDefault(); history.undo() }
+    else if ((key === 'z' && event.shiftKey) || key === 'y') { event.preventDefault(); history.redo() }
+  }
+  const add = (kind: SiteItemKind) => { const item = newSiteItem(kind, layout); update([...layout.items, item]); select([item.id]) }
   const counts = siteItemKinds.map(kind => [kind, layout.items.filter(item => item.kind === kind).length] as const).filter(([, n]) => n > 0)
   const full = layout.items.length >= maxSiteItems
 
-  return <div className="event-layout-content">
+  return <div className="event-layout-content" onKeyDown={undoKeys}>
     <div className="layout-print-title"><p>{printTitle}</p><h2>{layout.name}</h2></div>
     <div className="layout-heading">
-      <label>Site name<input value={layout.name} maxLength={120} disabled={disabled} onChange={e => e.target.value.trim().length >= 2 && onChange({ ...layout, name: e.target.value })} /></label>
+      <label>Site name<input value={layout.name} maxLength={120} disabled={disabled} onChange={e => e.target.value.trim().length >= 2 && history.change({ ...layout, name: e.target.value }, 'name')} /></label>
       {layout.source && <p className="layout-source">{layout.source}</p>}
     </div>
     <div className="layout-toolbar" role="group" aria-label="Site layout tools">
       <label>Item to add<select value={addKind} disabled={disabled || full} onChange={e => setAddKind(e.target.value as SiteItemKind)}>{addableKinds.map(kind => <option key={kind} value={kind}>{siteItemCatalog[kind].name}</option>)}</select></label>
       <button type="button" disabled={disabled || full} onClick={() => add(addKind)}>Add to site</button>
+      <button type="button" disabled={disabled || !history.canUndo} onClick={history.undo} aria-keyshortcuts="Control+Z Meta+Z">Undo</button>
+      <button type="button" disabled={disabled || !history.canRedo} onClick={history.redo} aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y">Redo</button>
       <button type="button" onClick={() => downloadSvg(eventId, layout.name)}>Download SVG</button>
       <button type="button" onClick={printSitePlan}>Print site plan</button>
       {confirmRemove
         ? <><button type="button" className="quiet" onClick={() => { setConfirmRemove(false); onChange(undefined) }}>Remove the whole site layout</button><button type="button" onClick={() => setConfirmRemove(false)}>Keep it</button></>
         : <button type="button" className="quiet" disabled={disabled} onClick={() => setConfirmRemove(true)}>Remove site layout…</button>}
     </div>
-    {onPlaceOnMap && <MapControls layout={layout} disabled={disabled} mapTarget={mapTarget} onChange={onChange} onPlaceOnMap={onPlaceOnMap} />}
+    {onPlaceOnMap && <MapControls layout={layout} disabled={disabled} mapTarget={mapTarget} onChange={next => history.change(next)} onPlaceOnMap={onPlaceOnMap} />}
     {full && <p className="layout-note" role="status">This layout has the maximum of {maxSiteItems} items. Remove one to add another.</p>}
-    <SiteDrawing eventId={eventId} layout={layout} disabled={disabled} selectedId={selectedId} problemIds={problemIds} onSelect={onSelect} onActivate={activate}
-      onMove={(id, x, y) => patchItem(id, { x, y })} onRotate={id => { const item = layout.items.find(i => i.id === id)!; patchItem(id, { rotation: (item.rotation + 90) % 360 }) }} onRemove={removeItem} />
-    <p className="layout-help">Drag an item, or select it and use the arrow keys (Shift moves 10 ft). Press R to rotate, Delete to remove and Escape to deselect. Tab reaches the drawing once; choose other items from the list below. 1 grid square is 10 ft.</p>
+    <SiteDrawing eventId={eventId} layout={layout} disabled={disabled} selection={chosen} problemIds={problemIds} onSelect={id => select(id ? [id] : [])} onActivate={activate}
+      onMoveSelection={moveSelection} onRotateSelection={rotateSelection} onRemoveSelection={removeSelection} />
+    <p className="layout-help">Drag an item, or select it and use the arrow keys (Shift moves 10 ft). Shift+click adds items to the selection, so a whole row moves together. Press R to turn, Delete to remove, Escape to deselect, and Ctrl+Z (⌘Z) to undo. Tab reaches the drawing once; choose other items from the list below. 1 grid square is 10 ft.</p>
     <div className="layout-panels">
       <section className="layout-panel" aria-labelledby={`layout-checks-${eventId}`}>
         <h3 id={`layout-checks-${eventId}`}>Spacing and fire code checks</h3>
         <Findings review={review} onSelect={onSelect} />
       </section>
       <section className="layout-panel layout-panel-item" aria-labelledby={`layout-item-${eventId}`}>
-        <h3 id={`layout-item-${eventId}`} ref={editorHeading} tabIndex={-1}>{selected ? `Edit ${itemName(selected)}` : 'Selected item'}</h3>
+        <h3 id={`layout-item-${eventId}`} ref={editorHeading} tabIndex={-1}>{chosen.length > 1 ? `${chosen.length} items selected` : selected ? `Edit ${itemName(selected)}` : 'Selected item'}</h3>
         {selected && <button type="button" className="link-button layout-back" onClick={() => (document.querySelector(`#site-layout-svg-${eventId} [data-item-id="${selected.id}"]`) as SVGElement | null)?.focus()}>Back to the drawing</button>}
-        {selected ? <ItemEditor key={selected.id} item={selected} disabled={disabled} onPatch={patch => patchItem(selected.id, patch)}
+        {chosen.length > 1 ? <div className="layout-item-editor">
+          <p className="layout-note">{chosen.map(id => itemName(layout.items.find(item => item.id === id)!)).join(', ')}</p>
+          <p className="layout-note">Drag any of them, or use the arrow keys in the drawing, to move them together.</p>
+          <div className="actions">
+            <button type="button" disabled={disabled} onClick={() => rotateSelection(chosen)}>Turn group 90°</button>
+            <button type="button" className="quiet" disabled={disabled} onClick={() => removeSelection(chosen)}>Remove {chosen.length} items</button>
+            <button type="button" onClick={() => select([])}>Clear selection</button>
+          </div>
+        </div> : selected ? <ItemEditor key={selected.id} item={selected} disabled={disabled} onPatch={patch => patchItem(selected.id, patch)}
           onPlaceOnMap={onPlaceOnMap && layout.anchor ? () => onPlaceOnMap(selected.id) : undefined}
+          onSelectGroup={selected.kind === 'tent' && tentGroupOf(layout, selected.id).length > 1 ? () => select(tentGroupOf(layout, selected.id)) : undefined}
           onRemove={() => removeItem(selected.id)} onDuplicate={() => {
             const copy = { ...newSiteItem(selected.kind, layout), ...selected, id: newSiteItem(selected.kind, layout).id, x: selected.x + selected.width + 1 }
-            update([...layout.items, copy]); onSelect(copy.id)
+            update([...layout.items, copy]); select([copy.id])
           }} full={full} /> : <p className="layout-note">Select an item in the drawing or the list below to edit it.</p>}
-        <label className="layout-picker">Choose an item<select value={selectedId} onChange={e => onSelect(e.target.value)}>
+        <label className="layout-picker">Choose an item<select value={selectedId} onChange={e => select(e.target.value ? [e.target.value] : [])}>
           <option value="">None selected</option>
           {layout.items.map(item => <option key={item.id} value={item.id}>{itemName(item)}{item.vendor ? ` (${item.vendor})` : ''}</option>)}
         </select></label>
@@ -153,7 +215,7 @@ function LayoutWorkspace({ eventId, layout, disabled, selectedId, onSelect, onCh
     <VendorRoster items={layout.items} disabled={disabled} selectedId={selectedId} onSelect={activate}
       fileName={`${layout.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'site'}-vendors.csv`}
       onAssign={vendors => update(layout.items.map(item => item.id in vendors ? { ...item, vendor: vendors[item.id] } : item))} />
-    <TentArranger layout={layout} disabled={disabled} onArrange={update} />
+    <TentArranger layout={layout} disabled={disabled} onArrange={items => update(items)} />
     <section className="layout-inventory" aria-label="Site inventory">
       <h3>On this site</h3>
       <ul>{counts.map(([kind, n]) => <li key={kind}>{siteItemCatalog[kind].name}: <strong>{n}</strong></li>)}</ul>
@@ -199,12 +261,14 @@ function Findings({ review, onSelect }: { review: ReturnType<typeof reviewSiteLa
 }
 
 const contextKinds = new Set<SiteItemKind>(['building', 'street', 'activity', 'restroom'])
-function SiteDrawing({ eventId, layout, disabled, selectedId, problemIds, onSelect, onActivate, onMove, onRotate, onRemove }: {
-  eventId: string; layout: SiteLayout; disabled: boolean; selectedId: string; problemIds: Set<string>
-  onSelect(id: string): void; onActivate(id: string): void; onMove(id: string, x: number, y: number): void; onRotate(id: string): void; onRemove(id: string): void
+function SiteDrawing({ eventId, layout, disabled, selection, problemIds, onSelect, onActivate, onMoveSelection, onRotateSelection, onRemoveSelection }: {
+  eventId: string; layout: SiteLayout; disabled: boolean; selection: string[]; problemIds: Set<string>
+  onSelect(id: string): void; onActivate(id: string, additive?: boolean): void
+  onMoveSelection(ids: string[], dx: number, dy: number): void; onRotateSelection(ids: string[]): void; onRemoveSelection(ids: string[]): void
 }) {
+  const selectedId = selection.at(-1) ?? ''
   const svgRef = useRef<SVGSVGElement>(null)
-  const [drag, setDrag] = useState<{ id: string; offsetX: number; offsetY: number; x: number; y: number; moved: boolean } | null>(null)
+  const [drag, setDrag] = useState<{ id: string; ids: string[]; additive: boolean; offsetX: number; offsetY: number; x: number; y: number; moved: boolean } | null>(null)
   // Pointer capture retargets the click to the svg, so a tap is handled on pointer-up; the click that may follow is ignored.
   const pointerHandledAt = useRef(0)
   const [zoom, setZoom] = useState(1), [surroundings, setSurroundings] = useState(false), [distances, setDistances] = useState(true)
@@ -242,20 +306,26 @@ function SiteDrawing({ eventId, layout, disabled, selectedId, problemIds, onSele
   const keyMove = (item: SiteItem, event: KeyboardEvent) => {
     const step = event.shiftKey ? 10 : 1
     const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }
-    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onActivate(item.id); return }
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onActivate(item.id, event.shiftKey); return }
     if (event.key === 'Escape') { event.preventDefault(); onSelect(''); return }
-    if (disabled) return
-    if (moves[event.key]) { event.preventDefault(); onSelect(item.id); onMove(item.id, round(item.x + moves[event.key][0]), round(item.y + moves[event.key][1])) }
-    else if (event.key === 'r' || event.key === 'R') { event.preventDefault(); onRotate(item.id) }
-    else if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); onRemove(item.id) }
+    if (disabled || event.ctrlKey || event.metaKey) return
+    const ids = selection.includes(item.id) ? selection : [item.id]
+    if (moves[event.key]) { event.preventDefault(); if (!selection.includes(item.id)) onSelect(item.id); onMoveSelection(ids, moves[event.key][0], moves[event.key][1]) }
+    else if (event.key === 'r' || event.key === 'R') { event.preventDefault(); onRotateSelection(ids) }
+    else if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); onRemoveSelection(ids) }
   }
   const startDrag = (item: SiteItem) => (event: PointerEvent) => {
     if (disabled || event.button !== 0) return
     const p = toLocal(event); if (!p) return
     ;(event.currentTarget as SVGElement).ownerSVGElement?.setPointerCapture?.(event.pointerId)
-    setDrag({ id: item.id, offsetX: p.x - item.x, offsetY: p.y - item.y, x: item.x, y: item.y, moved: false })
+    const ids = selection.includes(item.id) && !event.shiftKey ? selection : [item.id]
+    setDrag({ id: item.id, ids, additive: event.shiftKey, offsetX: p.x - item.x, offsetY: p.y - item.y, x: item.x, y: item.y, moved: false })
   }
-  const tapped = (item: SiteItem) => () => { if (performance.now() - pointerHandledAt.current > 500) onActivate(item.id) }
+  const tapped = (item: SiteItem) => (event: React.MouseEvent) => { if (performance.now() - pointerHandledAt.current > 500) onActivate(item.id, event.shiftKey) }
+  // While dragging, every item in the dragged selection follows the pointer.
+  const anchorItem = drag ? layout.items.find(i => i.id === drag.id) : undefined
+  const dragDx = drag && anchorItem ? drag.x - anchorItem.x : 0, dragDy = drag && anchorItem ? drag.y - anchorItem.y : 0
+  const shownFor = (item: SiteItem) => drag?.ids.includes(item.id) ? { ...item, x: item.x + dragDx, y: item.y + dragDy } : item
   const up = layout.anchor ? layout.anchor.bearing - 90 : null
   return <figure className="layout-figure-wrap">
     <div className="layout-view-tools" role="group" aria-label="Drawing view">
@@ -277,7 +347,7 @@ function SiteDrawing({ eventId, layout, disabled, selectedId, problemIds, onSele
       onPointerUp={() => {
         if (!drag) return
         pointerHandledAt.current = performance.now()
-        if (drag.moved) { onMove(drag.id, drag.x, drag.y); onSelect(drag.id) } else onActivate(drag.id)
+        if (drag.moved) { onMoveSelection(drag.ids, dragDx, dragDy); if (!selection.includes(drag.id)) onSelect(drag.id) } else onActivate(drag.id, drag.additive)
         setDrag(null)
       }}
       onPointerCancel={() => setDrag(null)}>
@@ -288,22 +358,22 @@ function SiteDrawing({ eventId, layout, disabled, selectedId, problemIds, onSele
       {Array.from({ length: Math.floor((maxY - minY) / 10) + 1 }, (_, i) => Math.ceil(minY / 10) * 10 + i * 10).map(y => <line key={`gy${y}`} y1={y} y2={y} x1={minX} x2={maxX} className="sl-grid" />)}
       {/* Enlarged touch targets sit under every drawn shape, so a tap on a shape always selects that shape. */}
       <g className="sl-hit-layer" aria-hidden="true">{items.filter(item => placedKindsForFocus.has(item.kind)).map(item => {
-        const shown = drag?.id === item.id ? { ...item, x: drag.x, y: drag.y } : item
+        const shown = shownFor(item)
         const hw = Math.max(shown.width, hit), hd = Math.max(shown.depth, hit)
         if (hw === shown.width && hd === shown.depth) return null
         return <rect key={item.id} className="sl-hit" data-hit-for={item.id} x={shown.x - hw / 2} y={shown.y - hd / 2} width={hw} height={hd}
           transform={`rotate(${shown.rotation} ${shown.x} ${shown.y})`} onPointerDown={startDrag(item)} onClick={tapped(item)} />
       })}</g>
       {items.map(item => {
-        const shown = drag?.id === item.id ? { ...item, x: drag.x, y: drag.y } : item
+        const shown = shownFor(item)
         return <g key={item.id} className="sl-item" role="button" tabIndex={item.id === tabTarget ? 0 : -1} data-kind={item.kind} data-item-id={item.id}
           aria-label={`${itemName(item)}${item.vendor ? `, ${item.vendor}` : ''}, ${siteItemCatalog[item.kind].name.toLowerCase()}, ${item.width} by ${item.depth} ft${problemIds.has(item.id) ? ', has a problem' : ''}`}
-          aria-pressed={selectedId === item.id}
+          aria-pressed={selection.includes(item.id)}
           onClick={tapped(item)} onKeyDown={event => keyMove(item, event)} onPointerDown={startDrag(item)}>
           <ItemShape item={shown} text={text} minText={minText} />
           <rect className="sl-focus" x={shown.x - shown.width / 2} y={shown.y - shown.depth / 2} width={shown.width} height={shown.depth} transform={`rotate(${shown.rotation} ${shown.x} ${shown.y})`} />
           {problemIds.has(item.id) && <rect className="sl-problem" x={shown.x - shown.width / 2 - .6} y={shown.y - shown.depth / 2 - .6} width={shown.width + 1.2} height={shown.depth + 1.2} transform={`rotate(${shown.rotation} ${shown.x} ${shown.y})`} />}
-          {selectedId === item.id && <rect className="sl-selected" x={shown.x - shown.width / 2 - 1.2} y={shown.y - shown.depth / 2 - 1.2} width={shown.width + 2.4} height={shown.depth + 2.4} transform={`rotate(${shown.rotation} ${shown.x} ${shown.y})`} />}
+          {selection.includes(item.id) && <rect className="sl-selected" x={shown.x - shown.width / 2 - 1.2} y={shown.y - shown.depth / 2 - 1.2} width={shown.width + 2.4} height={shown.depth + 2.4} transform={`rotate(${shown.rotation} ${shown.x} ${shown.y})`} />}
         </g>
       })}
       {dims.map((d, i) => {
@@ -372,8 +442,8 @@ function wrap(value: string, widthFt: number, size: number): string[] {
   return lines.slice(0, 4)
 }
 
-function ItemEditor({ item, disabled, full, onPatch, onRemove, onDuplicate, onPlaceOnMap }: {
-  item: SiteItem; disabled: boolean; full: boolean; onPatch(patch: Partial<SiteItem>): void; onRemove(): void; onDuplicate(): void; onPlaceOnMap?(): void
+function ItemEditor({ item, disabled, full, onPatch, onRemove, onDuplicate, onPlaceOnMap, onSelectGroup }: {
+  item: SiteItem; disabled: boolean; full: boolean; onPatch(patch: Partial<SiteItem>): void; onRemove(): void; onDuplicate(): void; onPlaceOnMap?(): void; onSelectGroup?(): void
 }) {
   return <div className="layout-item-editor">
     <p className="layout-note">{siteItemCatalog[item.kind].name}</p>
@@ -392,6 +462,7 @@ function ItemEditor({ item, disabled, full, onPatch, onRemove, onDuplicate, onPl
       <label className="layout-wide">Notes<input value={item.notes ?? ''} maxLength={240} disabled={disabled} onChange={e => onPatch({ notes: e.target.value || undefined })} /></label>
     </div>
     <div className="actions">
+      {onSelectGroup && <button type="button" onClick={onSelectGroup}>Select tent group</button>}
       {onPlaceOnMap && <button type="button" disabled={disabled} onClick={onPlaceOnMap}>Place on the draft map</button>}
       <button type="button" disabled={disabled || full} onClick={onDuplicate}>Duplicate</button>
       <button type="button" className="quiet" disabled={disabled} onClick={onRemove}>Remove {itemName(item)}</button>

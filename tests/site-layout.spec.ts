@@ -103,3 +103,38 @@ test('organizer on a phone, vendor coordinator and fire marshal printout', async
     expect(pages).toBeLessThanOrEqual(2)
   }
 })
+
+test('setup crew moves a whole tent group with one drag and undoes it', async ({ page, request }) => {
+  const response = await request.post('/api/v1/organizations/sandbox/events', {
+    headers: { 'X-Map-Planner-Sandbox': '1', 'Idempotency-Key': crypto.randomUUID() },
+    data: { title: 'Synthetic group move', regionId: 'fayetteville', date: '2026-12-12' },
+  })
+  await page.goto(`/?event=${(await response.json()).id}`)
+  await page.getByText('Event site layout', { exact: true }).click()
+  await page.getByRole('button', { name: /Start from Arts Council lot/ }).click()
+  const drawing = page.getByRole('group', { name: /site layout drawing/ })
+  const y = (id: string) => drawing.locator(`[data-item-id=${id}] .sl-focus`).evaluate(e => Number(e.getAttribute('y')))
+  await page.getByLabel('Choose an item').selectOption('tent-3')
+  await page.getByRole('button', { name: 'Select tent group' }).click()
+  await expect(page.getByRole('heading', { name: '8 items selected' })).toBeVisible()
+  const before = await Promise.all(['tent-1', 'tent-8', 'tent-9'].map(y))
+
+  const svg = drawing
+  const pxPerFt = await svg.evaluate(e => e.getBoundingClientRect().width / (e as SVGSVGElement).viewBox.baseVal.width)
+  const tent = drawing.locator('[data-item-id=tent-5]')
+  await tent.scrollIntoViewIfNeeded()
+  const box = (await tent.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 5 * pxPerFt, { steps: 6 })
+  await page.mouse.up()
+  const after = await Promise.all(['tent-1', 'tent-8', 'tent-9'].map(y))
+  expect(after[0] - before[0]).toBeCloseTo(-5, 0)
+  expect(after[1] - before[1]).toBeCloseTo(after[0] - before[0], 5)
+  expect(after[2]).toBe(before[2])
+
+  await page.getByRole('button', { name: 'Undo' }).click()
+  expect(await Promise.all(['tent-1', 'tent-8', 'tent-9'].map(y))).toEqual(before)
+  await page.getByRole('button', { name: 'Redo' }).click()
+  expect(await y('tent-1')).toBe(after[0])
+})

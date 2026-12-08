@@ -394,3 +394,28 @@ export function siteDimensions(layout: SiteLayout, withinFt = 40): SiteDimension
   for (const group of groups) push('building-clearance', nearest(group, buildings))
   return dims
 }
+
+/* Group edits. Each returns a new layout and leaves items outside `ids` untouched. */
+export function moveItems(layout: SiteLayout, ids: Iterable<string>, dx: number, dy: number): SiteLayout {
+  const set = new Set(ids)
+  return { ...layout, items: layout.items.map(item => set.has(item.id) ? { ...item, x: round(item.x + dx), y: round(item.y + dy) } : item) }
+}
+/** Turn the selected items a quarter turn clockwise about the centre of their combined footprint, keeping their arrangement. */
+export function rotateItems(layout: SiteLayout, ids: Iterable<string>): SiteLayout {
+  const set = new Set(ids)
+  const chosen = layout.items.filter(item => set.has(item.id))
+  if (!chosen.length) return layout
+  const corners = chosen.flatMap(footprint)
+  const cx = (Math.min(...corners.map(p => p[0])) + Math.max(...corners.map(p => p[0]))) / 2
+  const cy = (Math.min(...corners.map(p => p[1])) + Math.max(...corners.map(p => p[1]))) / 2
+  return { ...layout, items: layout.items.map(item => set.has(item.id)
+    ? { ...item, x: round(cx - (item.y - cy)), y: round(cy + (item.x - cx)), rotation: (item.rotation + 90) % 360 } : item) }
+}
+export function removeItems(layout: SiteLayout, ids: Iterable<string>): SiteLayout {
+  const set = new Set(ids)
+  return { ...layout, items: layout.items.filter(item => !set.has(item.id)) }
+}
+/** The ids in the fire-code group (tents closer than the fire break) that contains `id`. */
+export function tentGroupOf(layout: SiteLayout, id: string): string[] {
+  return tentGroups(layout).find(group => group.itemIds.includes(id))?.itemIds ?? [id]
+}

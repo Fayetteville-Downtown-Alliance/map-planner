@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { regions, roadsFor } from './index'
-import { anchorAtCenter, closestPoints, siteDimensions, arrangeTents, blankSiteLayout, itemAt, localFromLonLat, lonLatFromLocal, siteLayoutGeoJSON, topBearing, footprint, footprintGap, footprintsOverlap, insideBoundary, newSiteItem, presetsForRegion,
+import { anchorAtCenter, moveItems, removeItems, rotateItems, tentGroupOf, closestPoints, siteDimensions, arrangeTents, blankSiteLayout, itemAt, localFromLonLat, lonLatFromLocal, siteLayoutGeoJSON, topBearing, footprint, footprintGap, footprintsOverlap, insideBoundary, newSiteItem, presetsForRegion,
   reviewSiteLayout, siteLayoutPresets, siteLayoutSchema, tentGroups, type SiteItem, type SiteLayout } from './site-layout'
 
 const arts = () => structuredClone(siteLayoutPresets.find(preset => preset.id === 'arts-council-lot')!.layout)
@@ -193,3 +193,23 @@ describe('dimension callouts', () => {
     expect(dims.every(d => d.distance <= 40)).toBe(true)
   })
 })
+
+describe('group edits', () => {
+  it('moves, turns and removes a tent group while keeping its spacing and checks', () => {
+    const layout = arts()
+    const group = tentGroupOf(layout, 'tent-3')
+    expect(group.sort()).toEqual(['tent-1', 'tent-2', 'tent-3', 'tent-4', 'tent-5', 'tent-6', 'tent-7', 'tent-8'].sort())
+    const moved = moveItems(layout, group, 0, -3)
+    expect(moved.items.find(i => i.id === 'tent-1')!.y).toBe(26)
+    expect(moved.items.find(i => i.id === 'tent-9')!.y).toBe(2)
+    expect(tentGroups(moved).map(g => g.itemIds.length).sort()).toEqual([7, 8])
+    const turned = rotateItems(blankWith(['a', 0, 0], ['b', 11, 0]), ['a', 'b'])
+    const [a, b] = turned.items
+    expect(a.rotation).toBe(90); expect(Math.abs(a.x - b.x)).toBe(0); expect(Math.abs(a.y - b.y)).toBe(11)
+    expect(footprintGap(footprint(a), footprint(b))).toBeCloseTo(1)
+    expect(removeItems(layout, group).items.filter(i => i.kind === 'tent')).toHaveLength(7)
+  })
+})
+function blankWith(...tents: [string, number, number][]): SiteLayout {
+  return { ...blankSiteLayout(), items: tents.map(([id, x, y]) => tent(id, x + 30, y + 30)) }
+}
