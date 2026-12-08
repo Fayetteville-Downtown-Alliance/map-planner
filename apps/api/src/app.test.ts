@@ -261,4 +261,31 @@ it('saves v3 site layouts in the revisioned plan while keeping them out of publi
   const closureFeed = await (await request('public/sandbox/closures?format=geojson')).text()
   expect(closureFeed).not.toContain('siteLayout')
   expect(closureFeed).not.toContain('Chess Park')
+
+  // Including the site layout is an explicit choice; it publishes positions and vendors, never item notes.
+  const withNotes = { ...planV3, siteLayout: { ...layout, items: layout.items.map(item => item.id === 'tent-1' ? { ...item, vendor: 'Synthetic Pottery', notes: 'PRIVATE load-in gate' } : item) } }
+  expect((await request(`${path}/plan`, 'PATCH', { expectedRevision: 2, plan: withNotes })).status).toBe(200)
+  expect((await request(`${path}/publish`, 'POST', { expectedRevision: 3, includeVendorLocations: false, includeSiteLayout: 'yes' })).status).toBe(400)
+  expect((await request(`${path}/publish`, 'POST', { expectedRevision: 3, includeVendorLocations: false, includeSiteLayout: true })).status).toBe(200)
+  const withSite = await (await request(publicPath)).json()
+  expect(withSite.siteLayout.items).toHaveLength(layout.items.length)
+  expect(withSite.siteLayout.items.find((item: { id: string }) => item.id === 'tent-1')).toMatchObject({ vendor: 'Synthetic Pottery' })
+  expect(JSON.stringify(withSite)).not.toContain('PRIVATE')
+  expect(await (await request('public/sandbox/closures?format=geojson')).text()).not.toContain('Synthetic Pottery')
+  expect((await request(`${path}/publish`, 'POST', { expectedRevision: 4, includeVendorLocations: false, includeSiteLayout: false })).status).toBe(200)
+  expect(await (await request(publicPath)).json()).not.toHaveProperty('siteLayout')
+})
+
+it('publishes a site layout without any road restriction', async () => {
+  const created = await (await request('organizations/sandbox/events', 'POST', input)).json()
+  const path = `organizations/sandbox/events/${created.id}`
+  const planV3 = { ...emptyPlan(), version: 3, placements: [], siteLayout: siteLayoutPresets[0].layout }
+  expect((await request(`${path}/plan`, 'PATCH', { expectedRevision: 0, plan: planV3 })).status).toBe(200)
+  const refused = await request(`${path}/publish`, 'POST', { expectedRevision: 1, includeVendorLocations: false })
+  expect(refused.status).toBe(400)
+  expect((await refused.json()).error.message).toMatch(/site layout/)
+  expect((await request(`${path}/publish`, 'POST', { expectedRevision: 1, includeVendorLocations: false, includeSiteLayout: true })).status).toBe(200)
+  const published = await (await request(`public/sandbox/plans/${created.id}`)).json()
+  expect(published.items).toEqual([])
+  expect(published.siteLayout.name).toBe(siteLayoutPresets[0].layout.name)
 })

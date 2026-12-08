@@ -6,7 +6,7 @@ import { Temporal } from '@js-temporal/polyfill'
 import { z } from 'zod'
 import fayettevilleStreets from './fayetteville-streets.json'
 import regionalRoadCatalogs from './regional-road-catalogs.json'
-import { siteLayoutSchema } from './site-layout'
+import { publicSiteLayout, publicSiteLayoutSchema, siteLayoutSchema } from './site-layout'
 export * from './site-layout'
 
 export { streetSearchTerms } from './road-search'
@@ -208,7 +208,7 @@ export function validateReference(item: Restriction, region: Region, lookup = re
   item.geometry = expected
 }
 export type EventRecord = EventInput & { id: string; organizationId: string; revision: number; plan: Plan; publication: Publication | null }
-export type Publication = { version: number; publishedAt: string; plan: Plan; includeVendorLocations?: true }
+export type Publication = { version: number; publishedAt: string; plan: Plan; includeVendorLocations?: true; includeSiteLayout?: true }
 export const publicVendorPlacementSchema = vendorPlacementSchema.pick({
   kind: true, id: true, label: true, location: true, side: true, geometry: true,
   pinSource: true, startsAt: true, endsAt: true,
@@ -265,6 +265,8 @@ export const publishedPlanSchema = publicEventSchema.omit({ entries: true }).ext
   items: z.discriminatedUnion('kind', [
     publicVendorPlacementSchema, publicRestrictionSchema.extend({ kind: z.literal('restriction') }),
   ]).array(),
+  /** Present only when the organizer chose to publish the reviewed site layout. */
+  siteLayout: publicSiteLayoutSchema.optional(),
 })
 export function publishedPlan(event: EventRecord) {
   const region = regions.find(item => item.id === event.regionId)
@@ -283,7 +285,8 @@ export function publishedPlan(event: EventRecord) {
   }
   return { schemaVersion: '1.0' as const, id: event.id, title: event.title, date: event.date,
     regionId: region.id, timeZone: region.timeZone, publicationVersion: snapshot.version,
-    publishedAt: snapshot.publishedAt, items }
+    publishedAt: snapshot.publishedAt, items,
+    ...(snapshot.includeSiteLayout && snapshot.plan.version === 3 && snapshot.plan.siteLayout ? { siteLayout: publicSiteLayout(snapshot.plan.siteLayout) } : {}) }
 }
 export function geoJSON(events: PublicEvent[]) {
   const regionalIds = new Set(regions.filter(region => region.regionalRoads).map(region => region.id))

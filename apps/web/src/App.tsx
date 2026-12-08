@@ -1,6 +1,6 @@
 import { VendorLocations, vendorSideLabels } from './VendorLocations'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { anchorAtCenter, itemAt, localFromLonLat, outlineProblem, siteLayoutGeoJSON, topBearing, anchorFor, clippedGeometry, emptyPlan, fayettevilleDraftTitle, fayettevilleReference, fayettevilleRegionId, maxVendorPlacements, regions, roadsFor, vendorPlacements, type SiteLayout, type VendorPlacement, type EventRecord, type Plan, type Region, type Restriction, type Road } from '@map-planner/domain'
+import { anchorAtCenter, itemAt, itemName, reviewSiteLayout, vendorKinds, localFromLonLat, outlineProblem, siteLayoutGeoJSON, topBearing, anchorFor, clippedGeometry, emptyPlan, fayettevilleDraftTitle, fayettevilleReference, fayettevilleRegionId, maxVendorPlacements, regions, roadsFor, vendorPlacements, type SiteLayout, type VendorPlacement, type EventRecord, type Plan, type Region, type Restriction, type Road } from '@map-planner/domain'
 import { ApiError, command, read, receipt, type PendingCommand, type Session } from './api'
 import { clearDraft, loadDraft, saveDraft, setDraftScope, pendingCreationKey } from './drafts'
 import { RestrictionLocationPicker } from './RestrictionLocationPicker'
@@ -111,6 +111,7 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
   const [latest, setLatest] = useState<EventRecord | null>(null)
   const [reviewed, setReviewed] = useState(false)
   const [includeVendorLocations, setIncludeVendorLocations] = useState(initial.publication?.includeVendorLocations === true)
+  const [includeSiteLayout, setIncludeSiteLayout] = useState(initial.publication?.includeSiteLayout === true)
   const [placementTarget, setPlacementTarget] = useState('')
   const [siteTarget, setSiteTarget] = useState('')
   const [siteSelection, setSiteSelection] = useState('')
@@ -128,6 +129,7 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
   const savedRestrictions = event.plan.entries.filter(entry => entry.status !== 'cancelled')
   const vendors = vendorPlacements(plan)
   const savedVendors = vendorPlacements(event.plan)
+  const savedSite = event.plan.version === 3 ? event.plan.siteLayout : undefined
   const placement = vendors.find(item => item.id === placementTarget)
   const startingEmpty = !dirty && !pending && !plan.entries.length && event.revision === 0 && vendors.length === 0
   useEffect(() => {
@@ -140,7 +142,7 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
     try { saveDraft(event.id, { version: 1, baseRevision, plan, pending }); setStorageError('') }
     catch { setStorageError('Device draft storage is unavailable. Copy your written work before leaving this page.') }
   }, [event.id, baseRevision, plan, pending, restored.error])
-  useEffect(() => { setReviewed(false) }, [event.revision, dirty, includeVendorLocations])
+  useEffect(() => { setReviewed(false) }, [event.revision, dirty, includeVendorLocations, includeSiteLayout])
   useEffect(() => {
     if (!dirty && !pending) return
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
@@ -150,11 +152,12 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
   function adopt(result: EventRecord) {
     setEvent(result); onSaved(result); setBaseRevision(result.revision); setPlan(result.plan); setPending(null); setLatest(null)
     setPlacementTarget(''); setIncludeVendorLocations(result.publication?.includeVendorLocations === true)
+    setIncludeSiteLayout(result.publication?.includeSiteLayout === true)
     clearDraft(result.id)
   }
   async function perform(action: 'save' | 'publish' | 'withdraw') {
     setError(''); setNotice(''); setBusy(true)
-    const attempt: PendingCommand = { id: crypto.randomUUID(), path: `${root}/events/${event.id}/${action === 'save' ? 'plan' : action}`, method: action === 'save' ? 'PATCH' : 'POST', body: { expectedRevision: baseRevision, ...(action === 'save' ? { plan } : {}), ...(action === 'publish' && event.plan.version >= 2 ? { includeVendorLocations } : {}) } }
+    const attempt: PendingCommand = { id: crypto.randomUUID(), path: `${root}/events/${event.id}/${action === 'save' ? 'plan' : action}`, method: action === 'save' ? 'PATCH' : 'POST', body: { expectedRevision: baseRevision, ...(action === 'save' ? { plan } : {}), ...(action === 'publish' && event.plan.version >= 2 ? { includeVendorLocations } : {}), ...(action === 'publish' && savedSite ? { includeSiteLayout } : {}) } }
     try {
       // Store the exact queued snapshot BEFORE sending, so reload cannot create a new operation.
       saveDraft(event.id, { version: 1, baseRevision, plan, pending: attempt }); setPending(attempt)
@@ -331,7 +334,7 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
     </div>
     {latest && <section className="comparison"><h2>Saved revision {latest.revision}</h2><p>Your draft has {plan.entries.length} restrictions and {vendors.length} vendor locations. The server has {latest.plan.entries.length} restrictions and {vendorPlacements(latest.plan).length} vendor locations.</p><ul>{latest.plan.entries.map(e => <li key={e.id}>{e.label}: {e.startsAt} to {e.endsAt}</li>)}
       {vendorPlacements(latest.plan).map(item => <li key={item.id}>{item.label}{item.location ? ` · ${item.location}` : ''}</li>)}</ul><p>Keeping your draft against this revision can replace someone else’s changes on the next save. Review the differences first.</p><div className="actions"><button disabled={busy || !!pending} onClick={() => { setEvent(latest); onSaved(latest); setBaseRevision(latest.revision); setLatest(null); setNotice('Latest revision loaded as the comparison base. Your draft is unchanged.') }}>Keep my draft against revision {latest.revision}</button><button disabled={busy || !!pending} onClick={() => { adopt(latest); setNotice('Loaded the saved plan and discarded this device draft.') }}>Discard my draft and load saved plan</button></div></section>}
-    {(savedRestrictions.length > 0 || savedVendors.length > 0 || event.publication) && <details className="publication"><summary>Review and publish a saved plan</summary><p>{event.publication ? `Published version ${event.publication.version} stays unchanged while you edit a draft.` : 'Review the saved plan before publishing.'}</p>
+    {(savedRestrictions.length > 0 || savedVendors.length > 0 || savedSite || event.publication) && <details className="publication"><summary>Review and publish a saved plan</summary><p>{event.publication ? `Published version ${event.publication.version} stays unchanged while you edit a draft.` : 'Review the saved plan before publishing.'}</p>
       {dirty && <p className="notice">Save your draft before reviewing it for publication.</p>}
       <ul className="review-list">{savedRestrictions.map(e => <li key={e.id}>
         <strong>{e.label}</strong>
@@ -350,8 +353,13 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
           {item.startsAt && <div>{item.startsAt.replace('T', ' ')} to {item.endsAt.replace('T', ' ')} ({region.timeZone})</div>}
         </li>)}</ul>}
       </>}
+      {savedSite && <>
+        <label className="checkbox"><input type="checkbox" checked={includeSiteLayout} disabled={dirty || busy || !!pending}
+          onChange={event => setIncludeSiteLayout(event.target.checked)} />Include the site layout for vendors and visitors</label>
+        {includeSiteLayout && <SiteLayoutReview layout={savedSite} parkingRestriction={savedRestrictions.some(entry => entry.impact === 'parking' || entry.impact === 'full')} />}
+      </>}
       <label className="checkbox"><input type="checkbox" checked={reviewed} disabled={dirty || busy || !!pending} onChange={e => setReviewed(e.target.checked)} />I checked the saved locations, time windows and status.</label>
-      <div className="actions"><button className="primary" disabled={!reviewed || dirty || busy || !!pending || !(savedRestrictions.length || (includeVendorLocations && savedVendors.length))} onClick={() => void perform('publish')}>Publish reviewed saved plan</button>
+      <div className="actions"><button className="primary" disabled={!reviewed || dirty || busy || !!pending || !(savedRestrictions.length || (includeVendorLocations && savedVendors.length) || (includeSiteLayout && savedSite))} onClick={() => void perform('publish')}>Publish reviewed saved plan</button>
         {event.publication && <button disabled={busy || !!pending || dirty} onClick={() => void perform('withdraw')}>Withdraw publication</button>}
       </div><p className="hint">Publication sends no emails and makes no navigation-provider submissions.</p>
       {event.publication && <div className="actions">
@@ -421,4 +429,18 @@ function Developer({ hostedPreview = false }: { hostedPreview?: boolean }) {
     <h2>Implemented in this sandbox</h2><ul><li>Revision-guarded saves and idempotent operation receipts.</li><li>Published snapshots that remain unchanged during draft edits.</li><li>Explicit public fields; private planning and access notes stay out.</li><li>Downtown Fayetteville, Fayetteville city limits, Cumberland County, and two synthetic regions are available for practice.</li></ul>
     <h2>Next integration work</h2><p>Production identity and scoped machine access, full ArcGIS imports, bbox/cursor catalogs, business/parcel/entrance joins, GIS-client acceptance and signed change subscriptions remain in the implementation backlog.</p>
   </section>
+}
+
+/** What a published site layout will show, and what it keeps private. */
+function SiteLayoutReview({ layout, parkingRestriction }: { layout: SiteLayout; parkingRestriction: boolean }) {
+  const spots = layout.items.filter(item => vendorKinds.has(item.kind))
+  const assigned = spots.filter(item => item.vendor)
+  const findings = reviewSiteLayout(layout, { parkingRestriction }).findings.length
+  const privateDetails = layout.items.some(item => item.notes || item.sides || item.tables !== undefined || item.cooking !== undefined)
+  return <div className="review-list site-review">
+    <p><strong>{layout.name}</strong>: {layout.items.length} items, {spots.length} vendor spots, {assigned.length} with a vendor name{layout.anchor ? ', placed on the map' : ', not placed on the map'}.</p>
+    {findings > 0 && <p className="notice">The spacing check reports {findings} {findings === 1 ? 'problem' : 'problems'}. Resolve {findings === 1 ? 'it' : 'them'} or confirm with the fire marshal before publishing.</p>}
+    {assigned.length > 0 && <ul>{assigned.map(item => <li key={item.id}>{itemName(item)}: {item.vendor}</li>)}</ul>}
+    <p className="hint">Vendor names and positions are published as shown.{privateDetails ? ' Item notes, tent sides, table counts and cooking stay private.' : ' Item notes stay private.'}</p>
+  </div>
 }

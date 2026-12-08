@@ -283,8 +283,26 @@ function Findings({ review, onSelect }: { review: ReturnType<typeof reviewSiteLa
 }
 
 const contextKinds = new Set<SiteItemKind>(['building', 'street', 'activity', 'restroom'])
-function SiteDrawing({ eventId, layout, disabled, selection, problemIds, onSelect, onActivate, onMoveSelection, onRotateSelection, onRemoveSelection, editOutline = false, onOutline }: {
-  eventId: string; layout: SiteLayout; disabled: boolean; selection: string[]; problemIds: Set<string>
+/** Read-only drawing of a published site layout; selecting a spot names who is there. */
+export function SitePlanView({ id, layout }: { id: string; layout: SiteLayout }) {
+  const [selected, setSelected] = useState('')
+  const item = layout.items.find(candidate => candidate.id === selected)
+  const ignore = () => undefined
+  return <div className="site-plan-view">
+    <SiteDrawing eventId={id} layout={layout} disabled readOnly selection={selected ? [selected] : []} problemIds={noProblems}
+      onSelect={setSelected} onActivate={next => setSelected(current => current === next ? '' : next)}
+      onMoveSelection={ignore} onRotateSelection={ignore} onRemoveSelection={ignore} />
+    <p role="status" className="layout-note site-plan-selection">{item
+      ? [`${itemName(item)}${item.vendor ? `: ${item.vendor}` : ''}`,
+        itemName(item).toLowerCase().startsWith(siteItemCatalog[item.kind].name.toLowerCase()) ? '' : siteItemCatalog[item.kind].name,
+        item.placement === 'curb' ? 'Parked at the curb' : ''].filter(Boolean).join('. ') + '.'
+      : 'Select a spot in the drawing to see who is there.'}</p>
+  </div>
+}
+const noProblems = new Set<string>()
+
+function SiteDrawing({ eventId, layout, disabled, readOnly = false, selection, problemIds, onSelect, onActivate, onMoveSelection, onRotateSelection, onRemoveSelection, editOutline = false, onOutline }: {
+  eventId: string; layout: SiteLayout; disabled: boolean; readOnly?: boolean; selection: string[]; problemIds: Set<string>
   onSelect(id: string): void; onActivate(id: string, additive?: boolean): void
   onMoveSelection(ids: string[], dx: number, dy: number): void; onRotateSelection(ids: string[]): void; onRemoveSelection(ids: string[]): void
   editOutline?: boolean; onOutline?(points: [number, number][]): string | null
@@ -296,7 +314,7 @@ function SiteDrawing({ eventId, layout, disabled, selection, problemIds, onSelec
   const [drag, setDrag] = useState<{ id: string; ids: string[]; additive: boolean; offsetX: number; offsetY: number; x: number; y: number; moved: boolean } | null>(null)
   // Pointer capture retargets the click to the svg, so a tap is handled on pointer-up; the click that may follow is ignored.
   const pointerHandledAt = useRef(Number.NEGATIVE_INFINITY)
-  const [zoom, setZoom] = useState(1), [surroundings, setSurroundings] = useState(false), [distances, setDistances] = useState(true)
+  const [zoom, setZoom] = useState(1), [surroundings, setSurroundings] = useState(false), [distances, setDistances] = useState(!readOnly)
   const [pxPerFt, setPxPerFt] = useState(0)
   // Frame the lot and what stands on it; context such as buildings and streets is one toggle away.
   const [xs0, ys0] = [layout.boundary.map(p => p[0]), layout.boundary.map(p => p[1])]
@@ -362,7 +380,9 @@ function SiteDrawing({ eventId, layout, disabled, selection, problemIds, onSelec
     </div>
     <div className="layout-figure">
     <svg ref={svgRef} id={`site-layout-svg-${eventId}`} viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`} role="group"
-      aria-label={`${layout.name} site layout drawing`} style={{ ['--sl-line' as string]: line, width: `${zoom * 100}%` }} data-zoom={zoom}
+      aria-label={`${layout.name} site layout drawing`} style={{ ['--sl-line' as string]: line, width: readOnly
+        // Visitors see the whole lot without scrolling: fit the frame's height as well as its width.
+        ? `min(${zoom * 100}%, ${(zoom * 78 * (maxX - minX) / (maxY - minY)).toFixed(2)}vh)` : `${zoom * 100}%` }} data-zoom={zoom}
       onPointerMove={event => {
         if (corner) { const p = toLocal(event); if (p) setCorner({ ...corner, x: round(p.x), y: round(p.y) }); return }
         if (!drag) return

@@ -70,9 +70,12 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
       const id = operationIdSchema.parse(c.req.header('Idempotency-Key'))
       const input = await c.req.json()
       const body = (action === 'publish'
-        ? publicationCommand.extend({ includeVendorLocations: z.boolean().optional() }) : publicationCommand).parse(input)
+        ? publicationCommand.extend({ includeVendorLocations: z.boolean().optional(), includeSiteLayout: z.boolean().optional() }) : publicationCommand).parse(input)
       const includeVendorLocations = 'includeVendorLocations' in body ? body.includeVendorLocations : undefined
-      return c.json(store.update('sandbox', c.req.param('event'), id, body.expectedRevision, action, includeVendorLocations))
+      // Older clients send only the vendor choice; keep their command input (and its idempotency hash) unchanged.
+      const choice = 'includeSiteLayout' in body && body.includeSiteLayout !== undefined
+        ? { includeVendorLocations, includeSiteLayout: body.includeSiteLayout } : includeVendorLocations
+      return c.json(store.update('sandbox', c.req.param('event'), id, body.expectedRevision, action, choice))
     })
   }
   app.get('/api/v1/regions/:region/roads', c => {

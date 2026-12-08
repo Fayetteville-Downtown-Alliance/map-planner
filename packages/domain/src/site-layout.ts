@@ -77,6 +77,31 @@ export const siteLayoutSchema = z.object({
 })
 export type SiteLayout = z.infer<typeof siteLayoutSchema>
 
+/**
+ * The site layout a reviewed publication may show vendors and visitors. Fields are selected explicitly, so new private
+ * fields stay private by default: notes, tent sides, table counts and cooking are never published.
+ */
+const itemShape = siteItemSchema.shape, layoutShape = siteLayoutSchema.shape
+export const publicSiteItemSchema = z.object({
+  id: itemShape.id, kind: itemShape.kind, label: itemShape.label, x: itemShape.x, y: itemShape.y,
+  width: itemShape.width, depth: itemShape.depth, rotation: itemShape.rotation,
+  vendor: itemShape.vendor, placement: itemShape.placement,
+}).strict()
+export const publicSiteLayoutSchema = z.object({
+  name: layoutShape.name, ruleSet: layoutShape.ruleSet, boundary: layoutShape.boundary, anchor: layoutShape.anchor,
+  source: layoutShape.source, items: z.array(publicSiteItemSchema).max(maxSiteItems),
+}).strict()
+export type PublicSiteLayout = z.infer<typeof publicSiteLayoutSchema>
+export function publicSiteLayout(layout: SiteLayout): PublicSiteLayout {
+  return {
+    name: layout.name, ruleSet: layout.ruleSet, boundary: layout.boundary.map(([x, y]) => [x, y] as [number, number]),
+    ...(layout.anchor ? { anchor: { lon: layout.anchor.lon, lat: layout.anchor.lat, bearing: layout.anchor.bearing } } : {}),
+    ...(layout.source ? { source: layout.source } : {}),
+    items: layout.items.map(({ id, kind, label, x, y, width, depth, rotation, vendor, placement }) => ({
+      id, kind, label, x, y, width, depth, rotation, ...(vendor ? { vendor } : {}), ...(placement ? { placement } : {}) })),
+  }
+}
+
 export type SiteRuleSet = {
   id: typeof siteRuleSetIds[number]; name: string
   /** Aggregate area of open-sided tents placed side by side without a fire break (NC §3103.2.2 exception 2.2). */
