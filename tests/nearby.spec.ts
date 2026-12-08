@@ -42,6 +42,7 @@ test('checks nearby development and permits around the site, privately and only 
   await page.setViewportSize({ width, height: 900 })
   await panel.scrollIntoViewIfNeeded()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  await panel.screenshot({ path: test.info().outputPath('nearby-panel.png') })
 
   // Nearby results are never saved in the plan or published.
   await page.getByRole('button', { name: 'Save draft', exact: true }).click()
