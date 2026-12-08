@@ -126,9 +126,11 @@ function features(d: Record<string, unknown>): Feature[] {
 type Normalized = Omit<NearbyItemRecord, 'id' | 'sourceId' | 'distanceM' | 'lon' | 'lat'> & { key: string }
 function normalize(sourceId: NearbySourceId, a: Record<string, unknown>, today: string): Normalized | null {
   if (sourceId === 'fayetteville-trc') {
-    const reference = nearbyText(a.USER_Case__, 60)
-    if (!reference) return null
-    return { key: reference, kind: 'development-review', reference, title: nearbyText(a.USER_Name_of_Development, 160) || reference,
+    // About half of the live TRC cases have no case number yet; key those by the layer's object id instead of dropping them.
+    const reference = nearbyText(a.USER_Case__, 60), objectId = nearbyText(a.OBJECTID, 20)
+    const title = nearbyText(a.USER_Name_of_Development, 160) || reference || nearbyText(a.USER_Location, 160)
+    if (!title || !(reference || objectId)) return null
+    return { key: reference || `object-${objectId}`, kind: 'development-review', reference, title,
       address: nearbyText(a.USER_Location, 160), detail: join(nearbyText(a.USER_Use, 60), nearbyReviewType(a.USER_Type_of_Review), units(a.USER_Units)),
       date: nearbyDate(a.USER_TRC_Date, today), dateLabel: 'Review meeting', status: status(a.USER_Status) }
   }

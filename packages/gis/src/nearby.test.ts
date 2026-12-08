@@ -157,3 +157,16 @@ it('fixture fetcher answers only the two query endpoints', async () => {
   expect((await fetcher('https://example.invalid/query')).status).toBe(404)
   expect((await fetcher(`${nearbySources[1].url}/query?f=json`)).status).toBe(200)
 })
+
+it('keeps development reviews that have no case number yet, keyed by object id', async () => {
+  // Live shape on 2026-12-08: 126 of 267 TRC cases had an empty USER_Case__.
+  const at = { x: nearbyFixtureCenter.lon, y: nearbyFixtureCenter.lat }
+  const rows = [
+    { attributes: { OBJECTID: 7, USER_Case__: '', USER_Name_of_Development: 'Synthetic Uncased Cafe', USER_Location: '9 Synthetic Hay St', USER_Use: 'Commercial', USER_Type_of_Review: 'Courtesy', USER_TRC_Date: Date.UTC(2026, 11, 2) }, geometry: at },
+    { attributes: { OBJECTID: 8, USER_Case__: '  ', USER_Name_of_Development: '', USER_Location: '' }, geometry: at },
+  ]
+  const result = await lookupNearby(lookup(), replacing(true, () => Response.json({ features: rows })))
+  const reviews = result.items.filter(x => x.sourceId === 'fayetteville-trc')
+  expect(reviews).toEqual([expect.objectContaining({ id: 'fayetteville-trc:object-7', reference: '', title: 'Synthetic Uncased Cafe', date: '2026-12-02', detail: 'Commercial · Courtesy' })])
+  expect(nearbyResultSchema.safeParse({ center: nearbyFixtureCenter, radiusM: 600, windows: nearbyWindows('2026-12-12'), ...result }).success).toBe(true)
+})
