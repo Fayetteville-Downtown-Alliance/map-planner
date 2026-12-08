@@ -1,6 +1,6 @@
 import { VendorLocations, vendorSideLabels } from './VendorLocations'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { anchorAtCenter, itemAt, localFromLonLat, siteLayoutGeoJSON, topBearing, anchorFor, clippedGeometry, emptyPlan, fayettevilleDraftTitle, fayettevilleReference, fayettevilleRegionId, maxVendorPlacements, regions, roadsFor, vendorPlacements, type SiteLayout, type VendorPlacement, type EventRecord, type Plan, type Region, type Restriction, type Road } from '@map-planner/domain'
+import { anchorAtCenter, itemAt, localFromLonLat, outlineProblem, siteLayoutGeoJSON, topBearing, anchorFor, clippedGeometry, emptyPlan, fayettevilleDraftTitle, fayettevilleReference, fayettevilleRegionId, maxVendorPlacements, regions, roadsFor, vendorPlacements, type SiteLayout, type VendorPlacement, type EventRecord, type Plan, type Region, type Restriction, type Road } from '@map-planner/domain'
 import { ApiError, command, read, receipt, type PendingCommand, type Session } from './api'
 import { clearDraft, loadDraft, saveDraft, setDraftScope, pendingCreationKey } from './drafts'
 import { RestrictionLocationPicker } from './RestrictionLocationPicker'
@@ -114,6 +114,7 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
   const [placementTarget, setPlacementTarget] = useState('')
   const [siteTarget, setSiteTarget] = useState('')
   const [siteSelection, setSiteSelection] = useState('')
+  const [trace, setTrace] = useState<[number, number][]>([]), [traceError, setTraceError] = useState('')
   const [focusId, setFocusId] = useState('')
   const [adding, setAdding] = useState(() => plan.entries.length === 0)
   const composer = useRef<HTMLDetailsElement>(null)
@@ -206,7 +207,7 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
     document.getElementById('add-vendor-location')?.focus()
   }
   function cancelPlacement() {
-    if (siteTarget) { setSiteTarget(''); return }
+    if (siteTarget) { setSiteTarget(''); setTrace([]); setTraceError(''); return }
     setPlacementTarget('')
     document.getElementById(`vendor-pin-${placementTarget}`)?.focus()
   }
@@ -216,10 +217,20 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
     setPlacementTarget('')
   }
   const siteLayout = plan.version === 3 ? plan.siteLayout : undefined
-  const siteMap = useMemo(() => siteLayout ? siteLayoutGeoJSON(siteLayout) : undefined, [siteLayout])
+  // While tracing, preview the traced corners as the site outline once there are enough of them.
+  const tracedOutline = siteLayout?.anchor && siteTarget === 'outline' && trace.length >= 3
+    ? trace.map(point => localFromLonLat(siteLayout.anchor!, point).map(v => Math.round(v * 2) / 2) as [number, number]) : null
+  const siteMap = useMemo(() => siteLayout ? siteLayoutGeoJSON(tracedOutline ? { ...siteLayout, boundary: tracedOutline } : siteLayout) : undefined, [siteLayout, tracedOutline && JSON.stringify(tracedOutline)])
+  const parkingRestriction = plan.entries.some(entry => entry.status !== 'cancelled' && (entry.impact === 'parking' || entry.impact === 'full'))
+  function finishTrace() {
+    if (!siteLayout || !tracedOutline) return
+    const problem = outlineProblem(tracedOutline)
+    if (problem) { setTraceError(problem); return }
+    changeSiteLayout({ ...siteLayout, boundary: tracedOutline }); setSiteTarget(''); setTrace([]); setTraceError('')
+  }
   const siteTargetItem = siteLayout?.items.find(item => item.id === siteTarget)
   function placeOnMap(target: string) {
-    setSiteTarget(target); setPlacementTarget('')
+    setSiteTarget(target); setPlacementTarget(''); setTrace([]); setTraceError('')
     if (target) document.getElementById('draft-map-heading')?.focus()
   }
   /** Map clicks: place a vendor pin, place or move the site or one of its items, or select the site item under the click. */
@@ -232,6 +243,7 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
       return
     }
     if (!siteLayout.anchor) return
+    if (siteTarget === 'outline') { setTrace(points => [...points, point]); setTraceError(''); return }
     const [x, y] = localFromLonLat(siteLayout.anchor, point)
     if (siteTargetItem) {
       changeSiteLayout({ ...siteLayout, items: siteLayout.items.map(item => item.id === siteTargetItem.id ? { ...item, x: Math.round(x * 2) / 2, y: Math.round(y * 2) / 2 } : item) })
@@ -248,6 +260,7 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
   const editable = !busy && !pending && !restored.error
   const mapPrompt = editable && placement ? placement.label.trim() || 'this booth'
     : editable && siteTarget === 'site' ? `the center of ${siteLayout?.name ?? 'the site'}`
+    : editable && siteTarget === 'outline' ? `outline corner ${trace.length + 1}`
     : editable && siteTargetItem ? siteTargetItem.label || 'this item' : undefined
   const compare = <button type="button" disabled={busy || !!pending} onClick={() => void compareSaved()}>Compare latest saved version</button>
   return <>
@@ -304,7 +317,8 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
 
     <SiteLayoutEditor eventId={event.id} regionId={event.regionId} value={siteLayout} disabled={!editable} onChange={changeSiteLayout}
       selectedId={siteSelection} onSelect={setSiteSelection} mapTarget={siteTarget} onPlaceOnMap={placeOnMap}
-      printTitle={`${event.title}, ${eventDay.format(new Date(event.date))}`} />
+      printTitle={`${event.title}, ${eventDay.format(new Date(event.date))}`} parkingRestriction={parkingRestriction}
+      trace={siteTarget === 'outline' ? { count: trace.length, error: traceError, onFinish: finishTrace } : siteLayout?.anchor ? { count: 0, error: '', onFinish: finishTrace } : undefined} />
 
     {!startingEmpty && <div className="save-bar">
       <button className="primary" disabled={!editable || !dirty} onClick={() => void perform('save')}>{busy ? 'Working…' : 'Save draft'}</button>

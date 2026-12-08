@@ -195,6 +195,7 @@ body{overflow-wrap:anywhere}input,select,textarea,.form-grid>label{min-width:0}l
 .layout-print-title { display: none; }
 .layout-back { display: none; justify-self: start; }
 .layout-panel h3:focus-visible { outline: 3px solid #0b63ce; outline-offset: 3px; }
+.outline-corners { margin: 0; padding-left: 1.2rem; display: grid; gap: .6rem; }
 .vendor-roster { display: grid; gap: .6rem; min-width: 0; }
 .vendor-roster-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1rem; }
 .vendor-roster-heading h3 { margin: 0; font-size: 1rem; }

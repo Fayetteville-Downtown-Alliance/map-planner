@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { regions, roadsFor } from './index'
-import { anchorAtCenter, moveItems, removeItems, rotateItems, tentGroupOf, closestPoints, siteDimensions, arrangeTents, blankSiteLayout, itemAt, localFromLonLat, lonLatFromLocal, siteLayoutGeoJSON, topBearing, footprint, footprintGap, footprintsOverlap, insideBoundary, newSiteItem, presetsForRegion,
+import { anchorAtCenter, outlineProblem, moveItems, removeItems, rotateItems, tentGroupOf, closestPoints, siteDimensions, arrangeTents, blankSiteLayout, itemAt, localFromLonLat, lonLatFromLocal, siteLayoutGeoJSON, topBearing, footprint, footprintGap, footprintsOverlap, insideBoundary, newSiteItem, presetsForRegion,
   reviewSiteLayout, siteLayoutPresets, siteLayoutSchema, tentGroups, type SiteItem, type SiteLayout } from './site-layout'
 
 const arts = () => structuredClone(siteLayoutPresets.find(preset => preset.id === 'arts-council-lot')!.layout)
@@ -213,3 +213,30 @@ describe('group edits', () => {
 function blankWith(...tents: [string, number, number][]): SiteLayout {
   return { ...blankSiteLayout(), items: tents.map(([id, x, y]) => tent(id, x + 30, y + 30)) }
 }
+
+describe('curb placements and outlines', () => {
+  it('lets a food truck park at the Maxwell St curb but keeps its cooking clearance and asks for a parking restriction', () => {
+    const layout = arts()
+    const truck: SiteItem = { id: 'truck', kind: 'food-truck', label: 'Taco truck', x: 100, y: 10, width: 24, depth: 8.5, rotation: 90, cooking: true }
+    layout.items.push(truck)
+    expect(codes(layout)).toContain('outside-site')
+    truck.placement = 'curb'
+    const { findings } = reviewSiteLayout(layout)
+    expect(findings.map(f => f.code)).not.toContain('outside-site')
+    expect(findings).toContainEqual(expect.objectContaining({ code: 'curb-restriction', itemIds: ['truck'] }))
+    expect(reviewSiteLayout(layout, { parkingRestriction: true }).findings.map(f => f.code)).not.toContain('curb-restriction')
+    truck.x = 70 // the truck's back now sits 14.75 ft from tent 15
+    expect(reviewSiteLayout(layout, { parkingRestriction: true }).findings.map(f => f.code)).toContain('cooking-clearance')
+    expect(() => siteLayoutSchema.parse({ ...layout, items: [{ ...layout.items.find(i => i.kind === 'trash-can')!, placement: 'curb' }] })).toThrow(/curb/)
+  })
+
+  it('rejects outlines that cross themselves, repeat a corner or have no area', () => {
+    expect(outlineProblem([[0, 0], [100, 0], [100, 50], [0, 50]])).toBeNull()
+    expect(outlineProblem([[0, 0], [100, 50], [100, 0], [0, 50]])).toMatch(/crosses itself/)
+    expect(outlineProblem([[0, 0], [0, 0], [10, 10], [0, 10]])).toMatch(/same place/)
+    expect(outlineProblem([[0, 0], [10, 0], [20, 0]])).toMatch(/no area/)
+    expect(outlineProblem([[0, 0], [10, 0]])).toMatch(/at least 3/)
+    expect(() => siteLayoutSchema.parse({ ...blankSiteLayout(), boundary: [[0, 0], [100, 50], [100, 0], [0, 50]] })).toThrow(/crosses itself/)
+    expect(outlineProblem(arts().boundary)).toBeNull()
+  })
+})

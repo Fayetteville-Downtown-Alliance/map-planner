@@ -48,10 +48,13 @@ export const siteItemSchema = z.object({
   tables: z.number().int().min(0).max(4).optional(),
   cooking: z.boolean().optional(),
   notes: z.string().trim().max(240).optional(),
+  /** 'curb' marks a tent, table or truck parked on the street beside the site, under a parking restriction. */
+  placement: z.enum(['site', 'curb']).optional(),
 }).strict().superRefine((item, ctx) => {
   if (item.kind !== 'tent' && (item.sides !== undefined || item.tables !== undefined)) ctx.addIssue({ code: 'custom', message: 'Only tents have sides and tables.' })
   if (item.kind !== 'tent' && item.kind !== 'food-truck' && item.cooking !== undefined) ctx.addIssue({ code: 'custom', message: 'Only tents and food trucks record cooking.' })
   if (!vendorKinds.has(item.kind) && item.vendor !== undefined) ctx.addIssue({ code: 'custom', message: 'Only tents, tables and food trucks take a vendor.' })
+  if (!vendorKinds.has(item.kind) && item.placement !== undefined) ctx.addIssue({ code: 'custom', message: 'Only tents, tables and food trucks can be placed at the curb.' })
 })
 export type SiteItem = z.infer<typeof siteItemSchema>
 
@@ -69,6 +72,8 @@ export const siteLayoutSchema = z.object({
     if (ids.has(item.id)) ctx.addIssue({ code: 'custom', message: 'Each site item needs a unique ID.' })
     ids.add(item.id)
   }
+  const outline = outlineProblem(layout.boundary)
+  if (outline) ctx.addIssue({ code: 'custom', message: outline })
 })
 export type SiteLayout = z.infer<typeof siteLayoutSchema>
 
@@ -167,6 +172,23 @@ export function insideBoundary(shape: Point[], boundary: Point[]): boolean {
   return !boundary.some(p => insideOrOn(p, shape) && !shape.some((q, i) => onSegment(p, q, shape[(i + 1) % shape.length])))
 }
 
+/** Why an outline cannot be a site boundary, or null when it is a simple polygon with area. */
+export function outlineProblem(points: [number, number][]): string | null {
+  if (points.length < 3) return 'A site outline needs at least 3 corners.'
+  for (let i = 0; i < points.length; i++) {
+    const [a, b] = [points[i], points[(i + 1) % points.length]]
+    if (Math.hypot(a[0] - b[0], a[1] - b[1]) < .5) return 'Two neighbouring corners are in the same place. Move or remove one.'
+  }
+  for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++) {
+    if (j === i + 1 || (i === 0 && j === points.length - 1)) continue
+    if (properlyCross(points[i], points[(i + 1) % points.length], points[j], points[(j + 1) % points.length])) return 'The outline crosses itself. Reorder or move the corners.'
+  }
+  let area = 0
+  for (let i = 0; i < points.length; i++) { const [a, b] = [points[i], points[(i + 1) % points.length]]; area += a[0] * b[1] - b[0] * a[1] }
+  if (Math.abs(area) / 2 < 1) return 'The outline has no area. Spread the corners out.'
+  return null
+}
+
 export type SiteFinding = { severity: 'problem' | 'check'; code: string; message: string; itemIds: string[] }
 export type TentGroup = { itemIds: string[]; labels: string[]; areaSqFt: number; open: boolean }
 export const itemName = (item: SiteItem) => {
@@ -195,7 +217,7 @@ export function tentGroups(layout: SiteLayout, rules = siteRuleSets[layout.ruleS
 }
 
 /** Planning checks against the layout's rule set. These are prompts for the fire official's review, not a permit decision. */
-export function reviewSiteLayout(layout: SiteLayout): { findings: SiteFinding[]; groups: TentGroup[]; rules: SiteRuleSet } {
+export function reviewSiteLayout(layout: SiteLayout, context: { parkingRestriction?: boolean } = {}): { findings: SiteFinding[]; groups: TentGroup[]; rules: SiteRuleSet } {
   const rules = siteRuleSets[layout.ruleSet]
   const findings: SiteFinding[] = []
   const shape = new Map(layout.items.map(item => [item.id, footprint(item)]))
@@ -205,6 +227,7 @@ export function reviewSiteLayout(layout: SiteLayout): { findings: SiteFinding[];
   const tents = of('tent')
 
   for (const item of of(placedKinds)) {
+    if (item.placement === 'curb') continue
     if (!insideBoundary(shape.get(item.id)!, layout.boundary)) findings.push({ severity: 'problem', code: 'outside-site', message: `${itemName(item)} extends outside the site boundary.`, itemIds: [item.id] })
   }
   const markers = new Set<SiteItemKind>(['keep-clear', 'entrance', 'street', 'extinguisher', 'activity', 'restroom'])
@@ -246,6 +269,9 @@ export function reviewSiteLayout(layout: SiteLayout): { findings: SiteFinding[];
     const distance = gap(generator, tent)
     if (distance < rules.generatorClearanceFt - epsilon) findings.push({ severity: 'problem', code: 'generator-clearance', message: `${itemName(generator)} is ${ft(distance)} from ${itemName(tent)}. Keep generators at least ${ft(rules.generatorClearanceFt)} from tents.`, itemIds: [generator.id, tent.id] })
   }
+  const curb = layout.items.filter(item => item.placement === 'curb')
+  if (curb.length && !context.parkingRestriction) findings.push({ severity: 'check', code: 'curb-restriction', itemIds: curb.map(item => item.id),
+    message: `${curb.map(itemName).join(', ')} ${curb.length === 1 ? 'is' : 'are'} parked at the curb. Add a parking restriction for that curb to the street plan.` })
   if ((tents.length || cooking.length) && !of('extinguisher').length) findings.push({ severity: 'check', code: 'extinguishers', message: 'No fire extinguishers are placed. Ask Fire Prevention how many are needed and where they go.', itemIds: [] })
   const order = { problem: 0, check: 1 }
   return { findings: findings.sort((a, b) => order[a.severity] - order[b.severity]), groups, rules }

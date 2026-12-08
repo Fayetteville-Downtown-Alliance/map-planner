@@ -83,3 +83,25 @@ test('draws the site layer with the MapLibre renderer as well', async ({ page, r
   expect(Number(await map.getAttribute('data-site-items'))).toBeGreaterThan(30)
   expect(errors).toEqual([])
 })
+
+test('traces a site outline on the draft map and undoes it', async ({ page, request }) => {
+  await newEvent(page, request, 'Synthetic outline trace')
+  await page.getByText('Event site layout', { exact: true }).click()
+  await page.getByRole('button', { name: /Start from Arts Council lot/ }).click()
+  await expect(page.getByText(/No spacing problems found/)).toBeVisible()
+  await page.getByRole('button', { name: 'Trace outline on the map' }).click()
+  await expect(page.getByText('Choose a point on the map for outline corner 1.')).toBeVisible()
+  // OpenLayers holds a single click about 250 ms to rule out a double-click, so wait for each corner to register.
+  for (const [i, [dx, dy]] of [[-40, -30], [40, -30], [40, 30], [-40, 30]].entries()) {
+    await clickMap(page, dx, dy)
+    await expect(page.getByText(new RegExp(`${i + 1} corners? placed`))).toBeVisible()
+  }
+  await page.getByRole('button', { name: 'Finish outline' }).click()
+  await expect(page.getByText(/problems? to fix/)).toBeVisible()
+  await page.getByText('Edit site outline').click()
+  await expect(page.getByLabel('Corner 4 up–down (ft)')).toBeVisible()
+  await expect(page.getByLabel('Corner 5 up–down (ft)')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByText(/No spacing problems found/)).toBeVisible()
+  await expect(page.getByLabel('Corner 8 up–down (ft)')).toBeVisible()
+})

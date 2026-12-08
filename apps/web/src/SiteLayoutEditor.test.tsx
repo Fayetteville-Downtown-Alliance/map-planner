@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { lonLatFromLocal, siteLayoutPresets, topBearing, type SiteLayout } from '@map-planner/domain'
 import { SiteLayoutEditor } from './SiteLayoutEditor'
@@ -173,5 +173,40 @@ describe('event site layout editor', () => {
     expect(screen.getByRole('heading', { name: '2 items selected' })).toBeTruthy()
     pick('12')
     expect(screen.getByRole('heading', { name: 'Edit Tent 12' })).toBeTruthy()
+  })
+
+  it('parks a food truck at the curb and asks for a parking restriction until the street plan has one', () => {
+    const layout = preset()
+    layout.items.push({ id: 'truck', kind: 'food-truck', label: 'Taco truck', x: 100, y: 10, width: 24, depth: 8.5, rotation: 90, cooking: true })
+    const { rerender } = render(<SiteLayoutEditor eventId="c" regionId="fayetteville" value={layout} onChange={vi.fn()} selectedId="truck" onSelect={vi.fn()} />)
+    expect(screen.getByText(/Taco truck extends outside the site boundary/)).toBeTruthy()
+    const change = vi.fn()
+    rerender(<SiteLayoutEditor eventId="c" regionId="fayetteville" value={layout} onChange={change} selectedId="truck" onSelect={vi.fn()} />)
+    fireEvent.click(screen.getByLabelText('Parked at the curb (on the street)'))
+    const parked = change.mock.lastCall![0] as SiteLayout
+    expect(parked.items.find(i => i.id === 'truck')).toMatchObject({ placement: 'curb' })
+    rerender(<SiteLayoutEditor eventId="c" regionId="fayetteville" value={parked} onChange={change} selectedId="truck" onSelect={vi.fn()} />)
+    expect(screen.queryByText(/Taco truck extends outside/)).toBeNull()
+    expect(screen.getByText(/Taco truck is parked at the curb. Add a parking restriction/)).toBeTruthy()
+    rerender(<SiteLayoutEditor eventId="c" regionId="fayetteville" value={parked} onChange={change} selectedId="truck" onSelect={vi.fn()} parkingRestriction />)
+    expect(screen.queryByText(/parked at the curb. Add a parking restriction/)).toBeNull()
+  })
+
+  it('edits the site outline with corner fields and refuses an outline that crosses itself', async () => {
+    const change = vi.fn()
+    const blank: SiteLayout = { name: 'Blank', ruleSet: 'nc-fire-code-2018', boundary: [[0, 0], [100, 0], [100, 50], [0, 50]], items: [] }
+    render(<Harness initial={blank} onChange={change} />)
+    expect(drawing().querySelectorAll('[data-corner]')).toHaveLength(0)
+    fireEvent.click(screen.getByText('Edit site outline'))
+    await waitFor(() => expect(drawing().querySelectorAll('[data-corner]')).toHaveLength(4))
+    fireEvent.click(screen.getByRole('button', { name: 'Add corner after 2' }))
+    expect((change.mock.lastCall![0] as SiteLayout).boundary).toEqual([[0, 0], [100, 0], [100, 25], [100, 50], [0, 50]])
+    fireEvent.change(screen.getByLabelText('Corner 3 left–right (ft)'), { target: { value: '-50' } })
+    expect(screen.getByRole('alert').textContent).toMatch(/crosses itself.*last valid outline is kept/)
+    expect((change.mock.lastCall![0] as SiteLayout).boundary).toHaveLength(5)
+    fireEvent.change(screen.getByLabelText('Corner 3 left–right (ft)'), { target: { value: '120' } })
+    expect((change.mock.lastCall![0] as SiteLayout).boundary[2]).toEqual([120, 25])
+    fireEvent.click(screen.getByRole('button', { name: 'Remove corner 3' }))
+    expect((change.mock.lastCall![0] as SiteLayout).boundary).toHaveLength(4)
   })
 })
