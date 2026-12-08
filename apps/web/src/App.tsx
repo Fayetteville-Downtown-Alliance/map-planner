@@ -9,6 +9,7 @@ import { ReferenceWorkbench } from './ReferenceWorkbench'
 import { PublishedPlan } from './PublishedPlan'
 import { PublishedClosures } from './PublishedClosures'
 import { SiteLayoutEditor } from './SiteLayoutEditor'
+import { NearbyPanel } from './NearbyPanel'
 
 const root = '/api/v1/organizations/sandbox'
 const impactNames = { full: 'Closed to traffic', lane: 'Lane restriction', parking: 'Parking only' }
@@ -322,6 +323,7 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
       selectedId={siteSelection} onSelect={setSiteSelection} mapTarget={siteTarget} onPlaceOnMap={placeOnMap}
       printTitle={`${event.title}, ${eventDay.format(new Date(event.date))}`} parkingRestriction={parkingRestriction}
       trace={siteTarget === 'outline' ? { count: trace.length, error: traceError, onFinish: finishTrace } : siteLayout?.anchor ? { count: 0, error: '', onFinish: finishTrace } : undefined} />
+    <NearbyPanel plan={plan} regionId={event.regionId} date={event.date} hostedPreview={hostedPreview} />
 
     {!startingEmpty && <div className="save-bar">
       <button className="primary" disabled={!editable || !dirty} onClick={() => void perform('save')}>{busy ? 'Working…' : 'Save draft'}</button>

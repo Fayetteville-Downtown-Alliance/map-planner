@@ -266,3 +266,15 @@ body{overflow-wrap:anywhere}input,select,textarea,.form-grid>label{min-width:0}l
 .layout-map .layout-note { flex: 1 1 100%; }
 .layout-map label { font-size: .88rem; width: min(100%, 15rem); }
 .site-map-key { display: inline-block; width: .9rem; height: .8rem; margin-right: .45rem; vertical-align: -.05rem; border: 2px solid #8a5a1c; background: #f2d9a6; }
+/* Nearby development and permits: private planner context below the site layout. */
+.nearby { margin: 1.6rem 0; border-bottom: 1px solid var(--border); padding: 0 0 1rem; }
+.nearby > summary { color: var(--brand); font-size: 1.15rem; display: flex; align-items: center; }
+.nearby-content { min-width: 0; }
+.nearby-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem 1rem; }
+.nearby-controls label { width: min(100%, 12rem); font-size: .88rem; }
+.nearby-controls button { min-height: 48px; }
+.nearby-group h3 { font-size: 1rem; margin: 1.2rem 0 .4rem; }
+.nearby-results .review-list { padding-left: 1.2rem; }
+.nearby-results .review-list li { margin: .5rem 0; overflow-wrap: anywhere; }
+.nearby-sources { padding-left: 1.2rem; font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
+@media print { .nearby { display: none; } }
