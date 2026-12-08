@@ -1,6 +1,6 @@
 import { LngLatBounds, Map, NavigationControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl'
 import { geometryParts, roadsFor } from '@map-planner/domain'
-import { referenceFeatures, restrictions, vendorFeatures, type MapAdapter, type MapOptions, type MapSnapshot } from './contract'
+import { referenceFeatures, restrictions, siteColors, siteFeatures, vendorFeatures, type MapAdapter, type MapOptions, type MapSnapshot } from './contract'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import type { Geoman } from '@geoman-io/maplibre-geoman-free'
@@ -23,8 +23,11 @@ export function createMap(options: MapOptions, editing = false): MapAdapter {
     }
     ;(map.getSource('restrictions') as GeoJSONSource).setData(restrictions(snapshot.plan))
     ;(map.getSource('vendors') as GeoJSONSource).setData(vendorFeatures(snapshot.plan))
+    ;(map.getSource('site') as GeoJSONSource).setData(siteFeatures(snapshot.plan))
+    map.setFilter('site-selected', ['==', ['id'], snapshot.plan.siteSelectionId ?? ''])
     const { focusId, plan } = snapshot
-    const active = [...plan.entries.filter(entry => entry.status !== 'cancelled'), ...(plan.placements ?? [])].filter(entry => entry.geometry)
+    const active = [...plan.entries.filter(entry => entry.status !== 'cancelled'), ...(plan.placements ?? []),
+      ...(plan.site?.features ?? []).filter(feature => feature.id === 'site-boundary').map(feature => ({ id: feature.id, geometry: { type: 'LineString' as const, coordinates: feature.geometry.coordinates[0] } }))].filter(entry => entry.geometry)
     const added = focusId && focusId !== focusedId ? active.find(entry => entry.id === focusId)?.geometry : null
     const coverage = added ? [added] : options.fitRestrictions && !fitted ? active.flatMap(entry => entry.geometry ?? []) : []
     if (coverage.length) {
@@ -32,7 +35,8 @@ export function createMap(options: MapOptions, editing = false): MapAdapter {
       if (added) focusedId = focusId
       const bounds = new LngLatBounds()
       coverage.forEach(geometry => geometryParts(geometry).flat().forEach(point => bounds.extend(point)))
-      map.fitBounds(bounds, { padding: 28, maxZoom: 16, duration: 0 })
+      const siteOnly = added ? focusId === 'site-boundary' : coverage.length === 1 && !!plan.site?.features.length && active.length === 1
+      map.fitBounds(bounds, { padding: 28, maxZoom: siteOnly ? 20 : 16, duration: 0 })
     }
     const next = JSON.stringify([snapshot.selectionId, snapshot.handles])
     if (geoman && next !== previous) {
@@ -63,6 +67,11 @@ export function createMap(options: MapOptions, editing = false): MapAdapter {
     if (disposed) return
     map.addSource('reference', { type: 'geojson', data: referenceFeatures(shownRoads) })
     map.addLayer({ id: 'reference-line', type: 'line', source: 'reference', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#9aaeb5', 'line-width': 6 } })
+    const kindColor = (index: 0 | 1) => ['match', ['get', 'kind'], ...Object.entries(siteColors).flatMap(([kind, colors]) => [kind, colors[index]]), '#5f7178'] as unknown as string
+    map.addSource('site', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: undefined })
+    map.addLayer({ id: 'site-fill', type: 'fill', source: 'site', paint: { 'fill-color': kindColor(0) } })
+    map.addLayer({ id: 'site-line', type: 'line', source: 'site', paint: { 'line-color': kindColor(1), 'line-width': 1.5 } })
+    map.addLayer({ id: 'site-selected', type: 'line', source: 'site', filter: ['==', ['id'], ''], paint: { 'line-color': '#0b63ce', 'line-width': 4 } })
     map.addSource('restrictions', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
     map.addLayer({ id: 'restriction-line', type: 'line', source: 'restrictions', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': '#b83f27', 'line-width': 8, 'line-dasharray': [2, 1] } })
     map.addLayer({ id: 'restriction-point', type: 'circle', source: 'restrictions', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#b83f27', 'circle-radius': 10, 'circle-stroke-width': 3, 'circle-stroke-color': '#fff' } })

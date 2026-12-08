@@ -94,12 +94,12 @@ export class PlannerStore {
       if (action === 'save') {
         const region = regions.find(r => r.id === event.regionId)!
         plan = validatePlan(input, region.timeZone, region, findRoadReference)
-        if (event.plan.version === 2 && plan.version !== 2) {
-          throw new StoreError(409, 'plan_version_required', 'This plan uses vendor locations. Reload the editor before saving and keep a copy of any unsent edits.')
+        if (event.plan.version > plan.version) {
+          throw new StoreError(409, 'plan_version_required', 'This plan uses newer plan fields. Reload the editor before saving and keep a copy of any unsent edits.')
         }
       }
       if (action === 'publish') {
-        if (plan.version === 2 && typeof input !== 'boolean') {
+        if (plan.version >= 2 && typeof input !== 'boolean') {
           throw new StoreError(409, 'plan_version_required', 'Reload the editor to review which vendor locations will be published.')
         }
         const includeVendorLocations = input === true && vendorPlacements(plan).length > 0

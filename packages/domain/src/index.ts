@@ -6,6 +6,8 @@ import { Temporal } from '@js-temporal/polyfill'
 import { z } from 'zod'
 import fayettevilleStreets from './fayetteville-streets.json'
 import regionalRoadCatalogs from './regional-road-catalogs.json'
+import { siteLayoutSchema } from './site-layout'
+export * from './site-layout'
 
 export { streetSearchTerms } from './road-search'
 
@@ -69,9 +71,13 @@ export const legacyPlanSchema = z.object({
 export const mixedPlanSchema = legacyPlanSchema.extend({
   version: z.literal(2), placements: z.array(vendorPlacementSchema).max(maxVendorPlacements),
 })
-export const planSchema = z.discriminatedUnion('version', [legacyPlanSchema, mixedPlanSchema])
+/** Version 3 adds an optional, private to-scale site layout (tents, tables, food trucks and site features). */
+export const siteLayoutPlanSchema = mixedPlanSchema.extend({
+  version: z.literal(3), siteLayout: siteLayoutSchema.optional(),
+})
+export const planSchema = z.discriminatedUnion('version', [legacyPlanSchema, mixedPlanSchema, siteLayoutPlanSchema])
 export type Plan = z.infer<typeof planSchema>
-export function vendorPlacements(plan: Plan) { return plan.version === 2 ? plan.placements : [] }
+export function vendorPlacements(plan: Plan) { return plan.version === 2 || plan.version === 3 ? plan.placements : [] }
 export const emptyPlan = (): Plan => ({ version: 1, entries: [], notes: '', noRoadClosuresConfirmed: false })
 export const eventInputSchema = z.object({ title: z.string().trim().min(2).max(160), date: day, regionId: identifier }).strict()
 export type EventInput = z.infer<typeof eventInputSchema>

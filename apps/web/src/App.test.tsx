@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { randomUUID } from 'node:crypto'
 import { App } from './App'
@@ -41,6 +41,22 @@ it('saves a real API plan and requires explicit review before a separate publica
   expect(store.list('sandbox')[0].publication?.plan.entries).toHaveLength(1)
   const response = await app.request('http://127.0.0.1:8788/api/v1/public/sandbox/closures?format=geojson')
   expect(await response.text()).not.toContain('private delivery')
+})
+it('saves the Arts Council site layout with the revisioned event plan and reloads it', async () => {
+  const user = userEvent.setup(); const mounted = render(<App />)
+  await user.click(await screen.findByText('Event site layout'))
+  await user.click(screen.getByRole('button', { name: /Start from Arts Council lot/ }))
+  const tent = screen.getByRole('button', { name: /^Tent 03,/ })
+  tent.focus(); fireEvent.keyDown(tent, { key: 'ArrowLeft' })
+  await user.click(screen.getByRole('button', { name: 'Save draft' }))
+  await screen.findByText('Draft saved. The published version has not changed.')
+  const event = store.list('sandbox')[0]
+  expect(event.plan.version).toBe(3)
+  const saved = event.plan.version === 3 ? event.plan.siteLayout : undefined
+  expect(saved?.items.filter(item => item.kind === 'tent')).toHaveLength(15)
+  expect(saved?.items.find(item => item.id === 'tent-3')).toMatchObject({ x: 15 })
+  mounted.unmount(); render(<App />)
+  await waitFor(() => expect(screen.getAllByRole('button', { name: /^Tent \d+,/ })).toHaveLength(15))
 })
 it('restores incomplete unsaved fields after remount instead of silently losing them', async () => {
   const user = userEvent.setup(); const mounted = render(<App />)

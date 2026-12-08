@@ -1,0 +1,548 @@
+{
+ "version": "2026-12-08",
+ "presets": [
+  {
+   "id": "arts-council-lot",
+   "name": "Arts Council lot and Art Center (Hay & Maxwell)",
+   "regionIds": [
+    "fayetteville",
+    "fayetteville-city",
+    "cumberland-county"
+   ],
+   "description": "Surface lot behind 301 Hay St between Hay and Franklin streets, entered from Maxwell St, with the Art Center front on Hay St and Chess Park. Starts with 15 open-sided 10×10 ft tents in groups of 8 and 7, ten trash cans on the back hedge, a clear walkway to Chess Park and Muse & Co, a clear dumpster zone, and public restrooms at the Art Center (until 6 PM) and at Muse & Co for the event.",
+   "layout": {
+    "name": "Arts Council parking lot and Art Center (301 Hay St)",
+    "ruleSet": "nc-fire-code-2018",
+    "boundary": [
+     [
+      -52,
+      -58
+     ],
+     [
+      5,
+      -58
+     ],
+     [
+      5,
+      -51
+     ],
+     [
+      20,
+      -51
+     ],
+     [
+      20,
+      -23
+     ],
+     [
+      78,
+      -23
+     ],
+     [
+      78,
+      35
+     ],
+     [
+      -52,
+      35
+     ]
+    ],
+    "anchor": {
+     "lon": -78.8814873,
+     "lat": 35.0530414,
+     "bearing": 109.9
+    },
+    "source": "Lot, Art Center, Chess Park and dumpster enclosure measured on 2026-12-08 from aerial imagery and OpenStreetMap building outlines (© OpenStreetMap contributors), about ±5 ft. Chess Park and lot lines are approximate. Verify on site.",
+    "items": [
+     {
+      "id": "tent-1",
+      "kind": "tent",
+      "label": "01",
+      "x": 38,
+      "y": 29,
+      "width": 10,
+      "depth": 10,
+      "rotation": 0,
+      "sides": "open",
+      "tables": 1
+     },
+     {
+      "id": "tent-2",
+      "kind": "tent",
+      "label": "02",
+      "x": 27,
+      "y": 29,
+      "width": 10,
+      "depth": 10,
+      "rotation": 0,
+      "sides": "open",
+      "tables": 1
+     },
+     {
+      "id": "tent-3",
+      "kind": "tent",
+      "label": "03",
+      "x": 16,
+      "y": 29,
+      "width": 10,
+      "depth": 10,
+      "rotation": 0,
+      "sides": "open",
+      "tables": 1
+     },
+     {
+      "id": "tent-4",
+      "kind": "tent",
+      "label": "04",
+      "x": 5,
+      "y": 29,
+      "width": 10,
+      "depth": 10,
+      "rotation": 0,
+      "sides": "open",
+      "tables": 1
+     },
+     {
+      "id": "tent-5",
+      "kind": "tent",
+      "label": "05",
+      "x": -6,
+      "y": 29,
+      "width": 10,
+      "depth": 10,
+      "rotation": 0,
+      "sides": "open",
+      "tables": 1
+     },
+     {
+      "id": "tent-6",
+      "kind": "tent",
+      "label": "06",
+      "x": -17,
+      "y": 29,
+      "width": 10,
+      "depth": 10,
+      "rotation": 0,
+      "sides": "open",
+      "tables": 1
+     },
+     {
+      "id": "tent-7",
+      "kind": "tent",
+      "label": "07",
+      "x": -28,
+      "y": 29,
+      "width": 10,
+      "depth": 10,
+      "rotation": 0,
+      "sides": "open",
+      "tables": 1
+     },
+     {
+      "id": "tent-8",
+      "kind": "tent",
+      "label": "08",
+      "x": -39,
+      "y": 29,
+      "width": 10,
+      "depth": 10,
+      "rotation": 0,
+      "sides": "open",
+      "tables": 1
+     },
+     {
+      "id": "tent-9",
+      "kind": "tent",
+      "label": "09",
+      "x": -17,
+      "y": 2,
+      "width": 10,
+      "depth": 10,
+      "rotation": 0,
+      "sides": "open",
+      "tables": 1
+     },
+     {
+      "id": "tent-10",
+      "kind": "tent",
+      "label": "10",
+      "x": -6,
+      "y": 2,
+      "width": 10,
+      "depth": 10,
+      "rotation": 0,
+      "sides": "open",
+      "tables": 1
+     },
+     {
+      "id": "tent-11",
+      "kind": "tent",
+      "label": "11",
+      "x": 5,
+      "y": 2,
+      "width": 10,
+      "depth": 10,
+      "rotation": 0,
+      "sides": "open",
+      "tables": 1
+     },
+     {
+      "id": "tent-12",
+      "kind": "tent",
+      "label": "12",
+      "x": 16,
+      "y": 2,
+      "width": 10,
+      "depth": 10,
+      "rotation": 0,
+      "sides": "open",
+      "tables": 1
+     },
+     {
+      "id": "tent-13",
+      "kind": "tent",
+      "label": "13",
+      "x": 27,
+      "y": 2,
+      "width": 10,
+      "depth": 10,
+      "rotation": 0,
+      "sides": "open",
+      "tables": 1
+     },
+     {
+      "id": "tent-14",
+      "kind": "tent",
+      "label": "14",
+      "x": 38,
+      "y": 2,
+      "width": 10,
+      "depth": 10,
+      "rotation": 0,
+      "sides": "open",
+      "tables": 1
+     },
+     {
+      "id": "tent-15",
+      "kind": "tent",
+      "label": "15",
+      "x": 49,
+      "y": 2,
+      "width": 10,
+      "depth": 10,
+      "rotation": 0,
+      "sides": "open",
+      "tables": 1
+     },
+     {
+      "id": "trash-1",
+      "kind": "trash-can",
+      "label": "Trash can 1",
+      "x": -50,
+      "y": -18.0,
+      "width": 2,
+      "depth": 2,
+      "rotation": 0
+     },
+     {
+      "id": "trash-2",
+      "kind": "trash-can",
+      "label": "Trash can 2",
+      "x": -50,
+      "y": -12.4,
+      "width": 2,
+      "depth": 2,
+      "rotation": 0
+     },
+     {
+      "id": "trash-3",
+      "kind": "trash-can",
+      "label": "Trash can 3",
+      "x": -50,
+      "y": -6.9,
+      "width": 2,
+      "depth": 2,
+      "rotation": 0
+     },
+     {
+      "id": "trash-4",
+      "kind": "trash-can",
+      "label": "Trash can 4",
+      "x": -50,
+      "y": -1.3,
+      "width": 2,
+      "depth": 2,
+      "rotation": 0
+     },
+     {
+      "id": "trash-5",
+      "kind": "trash-can",
+      "label": "Trash can 5",
+      "x": -50,
+      "y": 4.2,
+      "width": 2,
+      "depth": 2,
+      "rotation": 0
+     },
+     {
+      "id": "trash-6",
+      "kind": "trash-can",
+      "label": "Trash can 6",
+      "x": -50,
+      "y": 9.8,
+      "width": 2,
+      "depth": 2,
+      "rotation": 0
+     },
+     {
+      "id": "trash-7",
+      "kind": "trash-can",
+      "label": "Trash can 7",
+      "x": -50,
+      "y": 15.3,
+      "width": 2,
+      "depth": 2,
+      "rotation": 0
+     },
+     {
+      "id": "trash-8",
+      "kind": "trash-can",
+      "label": "Trash can 8",
+      "x": -50,
+      "y": 20.9,
+      "width": 2,
+      "depth": 2,
+      "rotation": 0
+     },
+     {
+      "id": "trash-9",
+      "kind": "trash-can",
+      "label": "Trash can 9",
+      "x": -50,
+      "y": 26.4,
+      "width": 2,
+      "depth": 2,
+      "rotation": 0
+     },
+     {
+      "id": "trash-10",
+      "kind": "trash-can",
+      "label": "Trash can 10",
+      "x": -50,
+      "y": 32.0,
+      "width": 2,
+      "depth": 2,
+      "rotation": 0
+     },
+     {
+      "id": "dumpster-enclosure",
+      "kind": "dumpster",
+      "label": "Dumpster enclosure",
+      "x": -38.5,
+      "y": -50,
+      "width": 27,
+      "depth": 16,
+      "rotation": 0
+     },
+     {
+      "id": "dumpster-access",
+      "kind": "keep-clear",
+      "label": "Dumpster access",
+      "x": -38.5,
+      "y": -32,
+      "width": 27,
+      "depth": 20,
+      "rotation": 0
+     },
+     {
+      "id": "center-aisle",
+      "kind": "keep-clear",
+      "label": "Center aisle",
+      "x": 17,
+      "y": 15.5,
+      "width": 122,
+      "depth": 17,
+      "rotation": 0
+     },
+     {
+      "id": "maxwell-entrance",
+      "kind": "entrance",
+      "label": "Entrance from Maxwell St",
+      "x": 75,
+      "y": 11,
+      "width": 6,
+      "depth": 22,
+      "rotation": 0
+     },
+     {
+      "id": "tree",
+      "kind": "obstacle",
+      "label": "Tree and planting",
+      "x": 67.5,
+      "y": -13,
+      "width": 21,
+      "depth": 20,
+      "rotation": 0
+     },
+     {
+      "id": "planter",
+      "kind": "obstacle",
+      "label": "Planter",
+      "x": 72,
+      "y": 29.5,
+      "width": 12,
+      "depth": 11,
+      "rotation": 0
+     },
+     {
+      "id": "seating",
+      "kind": "seating",
+      "label": "Seating (optional)",
+      "x": 55.5,
+      "y": 30,
+      "width": 19,
+      "depth": 10,
+      "notes": "Clear of the walkway to Chess Park. Remove if not needed.",
+      "rotation": 0
+     },
+     {
+      "id": "walkway-lot",
+      "kind": "keep-clear",
+      "label": "Walkway to Chess Park and Muse & Co",
+      "x": -9.5,
+      "y": -41,
+      "width": 29,
+      "depth": 34,
+      "notes": "Pedestrian route; keep clear.",
+      "rotation": 0
+     },
+     {
+      "id": "walkway-north",
+      "kind": "keep-clear",
+      "label": "",
+      "x": 0,
+      "y": -67,
+      "width": 16,
+      "depth": 18,
+      "rotation": 0
+     },
+     {
+      "id": "art-center",
+      "kind": "building",
+      "label": "Art Center (Arts Council)",
+      "x": 34,
+      "y": -119.5,
+      "width": 92,
+      "depth": 57,
+      "notes": "Open until 6 PM. Public restrooms inside.",
+      "rotation": 0
+     },
+     {
+      "id": "art-center-middle",
+      "kind": "building",
+      "label": "",
+      "x": 40,
+      "y": -69,
+      "width": 62,
+      "depth": 44,
+      "rotation": 0
+     },
+     {
+      "id": "art-center-wing",
+      "kind": "building",
+      "label": "",
+      "x": 40,
+      "y": -35,
+      "width": 40,
+      "depth": 24,
+      "rotation": 0
+     },
+     {
+      "id": "art-center-restrooms",
+      "kind": "restroom",
+      "label": "Public restrooms at the Art Center",
+      "x": 34,
+      "y": -104,
+      "width": 6,
+      "depth": 6,
+      "notes": "Inside the Art Center, open until 6 PM.",
+      "rotation": 0
+     },
+     {
+      "id": "performance",
+      "kind": "activity",
+      "label": "Cultural performance",
+      "x": 35,
+      "y": -166,
+      "width": 90,
+      "depth": 32,
+      "notes": "Front of the Art Center on Hay St.",
+      "rotation": 0
+     },
+     {
+      "id": "chess-park",
+      "kind": "activity",
+      "label": "Chess Park: mahjong competition",
+      "x": -32,
+      "y": -112,
+      "width": 36,
+      "depth": 72,
+      "notes": "Reached by the walkway from the lot.",
+      "rotation": 0
+     },
+     {
+      "id": "hay-shops",
+      "kind": "building",
+      "label": "Muse & Co and Hay St shops",
+      "x": -86,
+      "y": -122,
+      "width": 68,
+      "depth": 76,
+      "rotation": 0
+     },
+     {
+      "id": "south-building",
+      "kind": "building",
+      "label": "Greg's Pottery",
+      "x": 25,
+      "y": 72,
+      "width": 90,
+      "depth": 32,
+      "rotation": 0
+     },
+     {
+      "id": "hay-st",
+      "kind": "street",
+      "label": "Hay St",
+      "x": 10,
+      "y": -207,
+      "width": 260,
+      "depth": 34,
+      "rotation": 0
+     },
+     {
+      "id": "maxwell-st",
+      "kind": "street",
+      "label": "Maxwell St",
+      "x": 111,
+      "y": -57,
+      "width": 30,
+      "depth": 264,
+      "rotation": 0
+     },
+     {
+      "id": "muse-restroom",
+      "kind": "restroom",
+      "label": "Public restroom at Muse & Co",
+      "x": -73,
+      "y": -138,
+      "width": 6,
+      "depth": 6,
+      "rotation": 0,
+      "notes": "Open to the public for the event."
+     }
+    ]
+   }
+  }
+ ]
+}
