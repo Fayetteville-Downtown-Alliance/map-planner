@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { arrangeTents, blankSiteLayout, footprint, rotateSite, topBearing, itemName, maxSiteItems, newSiteItem, presetsForRegion, reviewSiteLayout, siteItemCatalog,
+import { VendorRoster } from './VendorRoster'
+import { arrangeTents, blankSiteLayout, footprint, rotateSite, siteDimensions, topBearing, itemName, maxSiteItems, newSiteItem, presetsForRegion, reviewSiteLayout, siteItemCatalog,
   siteItemKinds, vendorKinds, type SiteItem, type SiteItemKind, type SiteLayout } from '@map-planner/domain'
 
 const addableKinds: SiteItemKind[] = ['tent', 'table', 'food-truck', 'trash-can', 'seating', 'generator', 'extinguisher', 'activity',
   'restroom', 'keep-clear', 'entrance', 'dumpster', 'obstacle', 'building', 'street']
+const placedKindsForFocus = new Set<SiteItemKind>(['tent', 'table', 'food-truck', 'trash-can', 'seating', 'generator', 'extinguisher'])
 const round = (n: number, step = 0.5) => Math.round(n / step) * step
 const svgCss = `
 .sl-lot{fill:#e6eae8;stroke:#5f7178;stroke-width:var(--sl-line)}
@@ -31,7 +33,10 @@ const svgCss = `
 .sl-problem{stroke:#c7342a;stroke-width:calc(var(--sl-line)*2.2);fill:none}
 .sl-selected{stroke:#0b63ce;stroke-width:calc(var(--sl-line)*2);fill:none;stroke-dasharray:2 1}
 .sl-focus{fill:none;stroke:none}.sl-item{cursor:grab}.sl-item:focus{outline:none}.sl-item:focus-visible .sl-focus{stroke:#0b63ce;stroke-width:calc(var(--sl-line)*2.5);fill:none}
-.sl-scale{stroke:#1f2d33;stroke-width:calc(var(--sl-line)*.8);fill:none}`
+.sl-scale{stroke:#1f2d33;stroke-width:calc(var(--sl-line)*.8);fill:none}
+.sl-hit{fill:transparent;stroke:none;pointer-events:all}
+.sl-dim{stroke:#0b4f6c;stroke-width:calc(var(--sl-line)*1.2);fill:none}
+.sl-dim-text{fill:#0b4f6c;font-weight:750;paint-order:stroke;stroke:#fff;stroke-width:calc(var(--sl-line)*3)}`
 const shapeClass: Record<SiteItemKind, string> = {
   tent: 'sl-tent', table: 'sl-table', 'food-truck': 'sl-truck', 'trash-can': 'sl-can', seating: 'sl-seating', generator: 'sl-generator',
   extinguisher: 'sl-extinguisher', dumpster: 'sl-dumpster', 'keep-clear': 'sl-keep', entrance: 'sl-entrance', obstacle: 'sl-obstacle',
@@ -39,12 +44,14 @@ const shapeClass: Record<SiteItemKind, string> = {
 }
 const drawOrder: SiteItemKind[] = ['street', 'building', 'activity', 'keep-clear', 'obstacle', 'entrance', 'dumpster', 'seating', 'food-truck', 'generator', 'tent', 'table', 'trash-can', 'restroom', 'extinguisher']
 
-export function SiteLayoutEditor({ eventId, regionId, value, disabled = false, onChange, selectedId: controlledId, onSelect, mapTarget = '', onPlaceOnMap }: {
+export function SiteLayoutEditor({ eventId, regionId, value, disabled = false, onChange, selectedId: controlledId, onSelect, mapTarget = '', onPlaceOnMap, printTitle = '' }: {
   eventId: string; regionId: string; value?: SiteLayout; disabled?: boolean; onChange(value: SiteLayout | undefined): void
   /** Selection shared with the draft map; the editor keeps its own when used alone. */
   selectedId?: string; onSelect?(id: string): void
   /** '' when idle, 'site' while the next map click places the site, or the id of the item being placed. */
   mapTarget?: string; onPlaceOnMap?(target: string): void
+  /** Event title and date for the printed site plan. */
+  printTitle?: string
 }) {
   const [ownId, setOwnId] = useState('')
   const selectedId = controlledId ?? ownId
@@ -64,7 +71,7 @@ export function SiteLayoutEditor({ eventId, regionId, value, disabled = false, o
   return <details className="event-layout" open>
     <summary>Event site layout</summary>
     <LayoutWorkspace key={eventId} eventId={eventId} layout={value} disabled={disabled} selectedId={selectedId} onSelect={setSelectedId}
-      onChange={onChange} confirmRemove={confirmRemove} setConfirmRemove={setConfirmRemove} mapTarget={mapTarget} onPlaceOnMap={onPlaceOnMap} />
+      onChange={onChange} confirmRemove={confirmRemove} setConfirmRemove={setConfirmRemove} mapTarget={mapTarget} onPlaceOnMap={onPlaceOnMap} printTitle={printTitle} />
   </details>
 }
 
@@ -79,12 +86,20 @@ function BlankSite({ disabled, onStart }: { disabled: boolean; onStart(layout: S
   </fieldset>
 }
 
-function LayoutWorkspace({ eventId, layout, disabled, selectedId, onSelect, onChange, confirmRemove, setConfirmRemove, mapTarget, onPlaceOnMap }: {
+function LayoutWorkspace({ eventId, layout, disabled, selectedId, onSelect, onChange, confirmRemove, setConfirmRemove, mapTarget, onPlaceOnMap, printTitle }: {
   eventId: string; layout: SiteLayout; disabled: boolean; selectedId: string; onSelect(id: string): void
   onChange(value: SiteLayout | undefined): void; confirmRemove: boolean; setConfirmRemove(value: boolean): void
-  mapTarget: string; onPlaceOnMap?(target: string): void
+  mapTarget: string; onPlaceOnMap?(target: string): void; printTitle: string
 }) {
   const [addKind, setAddKind] = useState<SiteItemKind>('tent')
+  const editorHeading = useRef<HTMLHeadingElement>(null)
+  const [reveal, setReveal] = useState(0)
+  // On a phone the editor sits below the drawing; bring it into view when an item is tapped.
+  const activate = (id: string) => { onSelect(id); if (window.matchMedia?.('(max-width: 760px)').matches) setReveal(n => n + 1) }
+  useEffect(() => {
+    if (!reveal) return
+    editorHeading.current?.scrollIntoView?.({ block: 'start' }); editorHeading.current?.focus({ preventScroll: true })
+  }, [reveal])
   const review = useMemo(() => reviewSiteLayout(layout), [layout])
   const selected = layout.items.find(item => item.id === selectedId)
   const problemIds = new Set(review.findings.filter(f => f.severity === 'problem').flatMap(f => f.itemIds))
@@ -96,6 +111,7 @@ function LayoutWorkspace({ eventId, layout, disabled, selectedId, onSelect, onCh
   const full = layout.items.length >= maxSiteItems
 
   return <div className="event-layout-content">
+    <div className="layout-print-title"><p>{printTitle}</p><h2>{layout.name}</h2></div>
     <div className="layout-heading">
       <label>Site name<input value={layout.name} maxLength={120} disabled={disabled} onChange={e => e.target.value.trim().length >= 2 && onChange({ ...layout, name: e.target.value })} /></label>
       {layout.source && <p className="layout-source">{layout.source}</p>}
@@ -104,22 +120,24 @@ function LayoutWorkspace({ eventId, layout, disabled, selectedId, onSelect, onCh
       <label>Item to add<select value={addKind} disabled={disabled || full} onChange={e => setAddKind(e.target.value as SiteItemKind)}>{addableKinds.map(kind => <option key={kind} value={kind}>{siteItemCatalog[kind].name}</option>)}</select></label>
       <button type="button" disabled={disabled || full} onClick={() => add(addKind)}>Add to site</button>
       <button type="button" onClick={() => downloadSvg(eventId, layout.name)}>Download SVG</button>
+      <button type="button" onClick={printSitePlan}>Print site plan</button>
       {confirmRemove
         ? <><button type="button" className="quiet" onClick={() => { setConfirmRemove(false); onChange(undefined) }}>Remove the whole site layout</button><button type="button" onClick={() => setConfirmRemove(false)}>Keep it</button></>
         : <button type="button" className="quiet" disabled={disabled} onClick={() => setConfirmRemove(true)}>Remove site layout…</button>}
     </div>
     {onPlaceOnMap && <MapControls layout={layout} disabled={disabled} mapTarget={mapTarget} onChange={onChange} onPlaceOnMap={onPlaceOnMap} />}
     {full && <p className="layout-note" role="status">This layout has the maximum of {maxSiteItems} items. Remove one to add another.</p>}
-    <SiteDrawing eventId={eventId} layout={layout} disabled={disabled} selectedId={selectedId} problemIds={problemIds} onSelect={onSelect}
+    <SiteDrawing eventId={eventId} layout={layout} disabled={disabled} selectedId={selectedId} problemIds={problemIds} onSelect={onSelect} onActivate={activate}
       onMove={(id, x, y) => patchItem(id, { x, y })} onRotate={id => { const item = layout.items.find(i => i.id === id)!; patchItem(id, { rotation: (item.rotation + 90) % 360 }) }} onRemove={removeItem} />
-    <p className="layout-help">Drag an item, or select it and use the arrow keys (Shift moves 10 ft). Press R to rotate and Delete to remove. 1 grid square is 10 ft.</p>
+    <p className="layout-help">Drag an item, or select it and use the arrow keys (Shift moves 10 ft). Press R to rotate, Delete to remove and Escape to deselect. Tab reaches the drawing once; choose other items from the list below. 1 grid square is 10 ft.</p>
     <div className="layout-panels">
       <section className="layout-panel" aria-labelledby={`layout-checks-${eventId}`}>
         <h3 id={`layout-checks-${eventId}`}>Spacing and fire code checks</h3>
         <Findings review={review} onSelect={onSelect} />
       </section>
-      <section className="layout-panel" aria-labelledby={`layout-item-${eventId}`}>
-        <h3 id={`layout-item-${eventId}`}>{selected ? `Edit ${itemName(selected)}` : 'Selected item'}</h3>
+      <section className="layout-panel layout-panel-item" aria-labelledby={`layout-item-${eventId}`}>
+        <h3 id={`layout-item-${eventId}`} ref={editorHeading} tabIndex={-1}>{selected ? `Edit ${itemName(selected)}` : 'Selected item'}</h3>
+        {selected && <button type="button" className="link-button layout-back" onClick={() => (document.querySelector(`#site-layout-svg-${eventId} [data-item-id="${selected.id}"]`) as SVGElement | null)?.focus()}>Back to the drawing</button>}
         {selected ? <ItemEditor key={selected.id} item={selected} disabled={disabled} onPatch={patch => patchItem(selected.id, patch)}
           onPlaceOnMap={onPlaceOnMap && layout.anchor ? () => onPlaceOnMap(selected.id) : undefined}
           onRemove={() => removeItem(selected.id)} onDuplicate={() => {
@@ -132,6 +150,9 @@ function LayoutWorkspace({ eventId, layout, disabled, selectedId, onSelect, onCh
         </select></label>
       </section>
     </div>
+    <VendorRoster items={layout.items} disabled={disabled} selectedId={selectedId} onSelect={activate}
+      fileName={`${layout.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'site'}-vendors.csv`}
+      onAssign={vendors => update(layout.items.map(item => item.id in vendors ? { ...item, vendor: vendors[item.id] } : item))} />
     <TentArranger layout={layout} disabled={disabled} onArrange={update} />
     <section className="layout-inventory" aria-label="Site inventory">
       <h3>On this site</h3>
@@ -177,18 +198,41 @@ function Findings({ review, onSelect }: { review: ReturnType<typeof reviewSiteLa
   </>
 }
 
-function SiteDrawing({ eventId, layout, disabled, selectedId, problemIds, onSelect, onMove, onRotate, onRemove }: {
+const contextKinds = new Set<SiteItemKind>(['building', 'street', 'activity', 'restroom'])
+function SiteDrawing({ eventId, layout, disabled, selectedId, problemIds, onSelect, onActivate, onMove, onRotate, onRemove }: {
   eventId: string; layout: SiteLayout; disabled: boolean; selectedId: string; problemIds: Set<string>
-  onSelect(id: string): void; onMove(id: string, x: number, y: number): void; onRotate(id: string): void; onRemove(id: string): void
+  onSelect(id: string): void; onActivate(id: string): void; onMove(id: string, x: number, y: number): void; onRotate(id: string): void; onRemove(id: string): void
 }) {
   const svgRef = useRef<SVGSVGElement>(null)
-  const [drag, setDrag] = useState<{ id: string; offsetX: number; offsetY: number; x: number; y: number } | null>(null)
-  const points = [...layout.boundary, ...layout.items.flatMap(footprint)]
+  const [drag, setDrag] = useState<{ id: string; offsetX: number; offsetY: number; x: number; y: number; moved: boolean } | null>(null)
+  // Pointer capture retargets the click to the svg, so a tap is handled on pointer-up; the click that may follow is ignored.
+  const pointerHandledAt = useRef(0)
+  const [zoom, setZoom] = useState(1), [surroundings, setSurroundings] = useState(false), [distances, setDistances] = useState(true)
+  const [pxPerFt, setPxPerFt] = useState(0)
+  // Frame the lot and what stands on it; context such as buildings and streets is one toggle away.
+  const [xs0, ys0] = [layout.boundary.map(p => p[0]), layout.boundary.map(p => p[1])]
+  const inLot = (item: SiteItem) => item.x >= Math.min(...xs0) - 20 && item.x <= Math.max(...xs0) + 20 && item.y >= Math.min(...ys0) - 20 && item.y <= Math.max(...ys0) + 20
+  const framed = surroundings ? layout.items : layout.items.filter(item => !contextKinds.has(item.kind) && inLot(item))
+  const points = [...layout.boundary, ...framed.flatMap(footprint)]
   const minX = Math.min(...points.map(p => p[0])) - 10, maxX = Math.max(...points.map(p => p[0])) + 10
   const minY = Math.min(...points.map(p => p[1])) - 10, maxY = Math.max(...points.map(p => p[1])) + 14
   const span = Math.max(maxX - minX, maxY - minY)
-  const text = Math.min(8, Math.max(2.4, span / 85)), line = Math.max(.2, span / 900)
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg || typeof ResizeObserver === 'undefined') return
+    const measure = () => setPxPerFt(svg.getBoundingClientRect().width / (maxX - minX))
+    measure()
+    const observer = new ResizeObserver(measure); observer.observe(svg)
+    return () => observer.disconnect()
+  }, [maxX, minX, zoom])
+  const scale = pxPerFt || 4 // jsdom and the first frame have no layout; 4 px per foot is a typical desktop scale.
+  // Keep labels readable (at least 11 px) and every item at least a 44 px target, whatever the zoom.
+  const minText = 11 / scale, hit = 44.5 / scale
+  const text = Math.min(Math.max(10, minText), Math.max(2.4, span / 85, minText)), line = Math.max(.2, span / 900)
   const items = [...layout.items].sort((a, b) => drawOrder.indexOf(a.kind) - drawOrder.indexOf(b.kind))
+  const tabTarget = layout.items.some(item => item.id === selectedId) ? selectedId : items.find(item => placedKindsForFocus.has(item.kind))?.id ?? items[0]?.id
+  const inView = ([x, y]: [number, number]) => x >= minX && x <= maxX && y >= minY && y <= maxY
+  const dims = distances ? siteDimensions(layout).filter(d => inView(d.from) && inView(d.to)) : []
   const toLocal = (event: PointerEvent) => {
     const matrix = svgRef.current?.getScreenCTM()
     if (!matrix) return null
@@ -198,40 +242,76 @@ function SiteDrawing({ eventId, layout, disabled, selectedId, problemIds, onSele
   const keyMove = (item: SiteItem, event: KeyboardEvent) => {
     const step = event.shiftKey ? 10 : 1
     const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }
-    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(item.id); return }
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onActivate(item.id); return }
+    if (event.key === 'Escape') { event.preventDefault(); onSelect(''); return }
     if (disabled) return
     if (moves[event.key]) { event.preventDefault(); onSelect(item.id); onMove(item.id, round(item.x + moves[event.key][0]), round(item.y + moves[event.key][1])) }
     else if (event.key === 'r' || event.key === 'R') { event.preventDefault(); onRotate(item.id) }
     else if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); onRemove(item.id) }
   }
+  const startDrag = (item: SiteItem) => (event: PointerEvent) => {
+    if (disabled || event.button !== 0) return
+    const p = toLocal(event); if (!p) return
+    ;(event.currentTarget as SVGElement).ownerSVGElement?.setPointerCapture?.(event.pointerId)
+    setDrag({ id: item.id, offsetX: p.x - item.x, offsetY: p.y - item.y, x: item.x, y: item.y, moved: false })
+  }
+  const tapped = (item: SiteItem) => () => { if (performance.now() - pointerHandledAt.current > 500) onActivate(item.id) }
   const up = layout.anchor ? layout.anchor.bearing - 90 : null
-  return <figure className="layout-figure">
+  return <figure className="layout-figure-wrap">
+    <div className="layout-view-tools" role="group" aria-label="Drawing view">
+      <button type="button" onClick={() => setZoom(z => Math.min(6, z * 1.5))} disabled={zoom >= 6}>Zoom in</button>
+      <button type="button" onClick={() => setZoom(z => Math.max(1, z / 1.5))} disabled={zoom <= 1}>Zoom out</button>
+      <button type="button" onClick={() => setZoom(1)}>Fit</button>
+      <label className="layout-check"><input type="checkbox" checked={surroundings} onChange={e => setSurroundings(e.target.checked)} />Show surroundings</label>
+      <label className="layout-check"><input type="checkbox" checked={distances} onChange={e => setDistances(e.target.checked)} />Show distances</label>
+    </div>
+    <div className="layout-figure">
     <svg ref={svgRef} id={`site-layout-svg-${eventId}`} viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`} role="group"
-      aria-label={`${layout.name} site layout drawing`} style={{ ['--sl-line' as string]: line }}
-      onPointerMove={event => { if (!drag) return; const p = toLocal(event); if (p) setDrag({ ...drag, x: round(p.x - drag.offsetX), y: round(p.y - drag.offsetY) }) }}
-      onPointerUp={() => { if (drag) { onMove(drag.id, drag.x, drag.y); setDrag(null) } }}
+      aria-label={`${layout.name} site layout drawing`} style={{ ['--sl-line' as string]: line, width: `${zoom * 100}%` }} data-zoom={zoom}
+      onPointerMove={event => {
+        if (!drag) return
+        const p = toLocal(event); if (!p) return
+        const x = round(p.x - drag.offsetX), y = round(p.y - drag.offsetY)
+        setDrag({ ...drag, x, y, moved: drag.moved || Math.hypot(x - layout.items.find(i => i.id === drag.id)!.x, y - layout.items.find(i => i.id === drag.id)!.y) >= .5 })
+      }}
+      onPointerUp={() => {
+        if (!drag) return
+        pointerHandledAt.current = performance.now()
+        if (drag.moved) { onMove(drag.id, drag.x, drag.y); onSelect(drag.id) } else onActivate(drag.id)
+        setDrag(null)
+      }}
       onPointerCancel={() => setDrag(null)}>
       <style>{svgCss}</style>
       <defs><pattern id="sl-hatch" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="3" className="sl-hatch" /></pattern></defs>
       <polygon points={layout.boundary.map(p => p.join(',')).join(' ')} className="sl-lot" />
       {Array.from({ length: Math.floor((maxX - minX) / 10) + 1 }, (_, i) => Math.ceil(minX / 10) * 10 + i * 10).map(x => <line key={`gx${x}`} x1={x} x2={x} y1={minY} y2={maxY} className="sl-grid" />)}
       {Array.from({ length: Math.floor((maxY - minY) / 10) + 1 }, (_, i) => Math.ceil(minY / 10) * 10 + i * 10).map(y => <line key={`gy${y}`} y1={y} y2={y} x1={minX} x2={maxX} className="sl-grid" />)}
+      {/* Enlarged touch targets sit under every drawn shape, so a tap on a shape always selects that shape. */}
+      <g className="sl-hit-layer" aria-hidden="true">{items.filter(item => placedKindsForFocus.has(item.kind)).map(item => {
+        const shown = drag?.id === item.id ? { ...item, x: drag.x, y: drag.y } : item
+        const hw = Math.max(shown.width, hit), hd = Math.max(shown.depth, hit)
+        if (hw === shown.width && hd === shown.depth) return null
+        return <rect key={item.id} className="sl-hit" data-hit-for={item.id} x={shown.x - hw / 2} y={shown.y - hd / 2} width={hw} height={hd}
+          transform={`rotate(${shown.rotation} ${shown.x} ${shown.y})`} onPointerDown={startDrag(item)} onClick={tapped(item)} />
+      })}</g>
       {items.map(item => {
         const shown = drag?.id === item.id ? { ...item, x: drag.x, y: drag.y } : item
-        return <g key={item.id} className="sl-item" role="button" tabIndex={0} data-kind={item.kind} data-item-id={item.id}
+        return <g key={item.id} className="sl-item" role="button" tabIndex={item.id === tabTarget ? 0 : -1} data-kind={item.kind} data-item-id={item.id}
           aria-label={`${itemName(item)}${item.vendor ? `, ${item.vendor}` : ''}, ${siteItemCatalog[item.kind].name.toLowerCase()}, ${item.width} by ${item.depth} ft${problemIds.has(item.id) ? ', has a problem' : ''}`}
           aria-pressed={selectedId === item.id}
-          onClick={() => onSelect(item.id)} onKeyDown={event => keyMove(item, event)}
-          onPointerDown={event => {
-            if (disabled || event.button !== 0) return
-            const p = toLocal(event); if (!p) return
-            event.currentTarget.ownerSVGElement?.setPointerCapture?.(event.pointerId)
-            onSelect(item.id); setDrag({ id: item.id, offsetX: p.x - item.x, offsetY: p.y - item.y, x: item.x, y: item.y })
-          }}>
-          <ItemShape item={shown} text={text} />
+          onClick={tapped(item)} onKeyDown={event => keyMove(item, event)} onPointerDown={startDrag(item)}>
+          <ItemShape item={shown} text={text} minText={minText} />
           <rect className="sl-focus" x={shown.x - shown.width / 2} y={shown.y - shown.depth / 2} width={shown.width} height={shown.depth} transform={`rotate(${shown.rotation} ${shown.x} ${shown.y})`} />
           {problemIds.has(item.id) && <rect className="sl-problem" x={shown.x - shown.width / 2 - .6} y={shown.y - shown.depth / 2 - .6} width={shown.width + 1.2} height={shown.depth + 1.2} transform={`rotate(${shown.rotation} ${shown.x} ${shown.y})`} />}
           {selectedId === item.id && <rect className="sl-selected" x={shown.x - shown.width / 2 - 1.2} y={shown.y - shown.depth / 2 - 1.2} width={shown.width + 2.4} height={shown.depth + 2.4} transform={`rotate(${shown.rotation} ${shown.x} ${shown.y})`} />}
+        </g>
+      })}
+      {dims.map((d, i) => {
+        const [x1, y1] = d.from, [x2, y2] = d.to, len = Math.hypot(x2 - x1, y2 - y1) || 1
+        const nx = -(y2 - y1) / len * 1.4, ny = (x2 - x1) / len * 1.4
+        return <g key={`dim-${i}`} className="sl-dimension" data-dimension={d.kind} aria-label={`${d.kind === 'group-break' ? 'Break between tent groups' : 'Tent to building'}: ${d.label}`} role="img">
+          <path className="sl-dim" d={`M${x1} ${y1}L${x2} ${y2}M${x1 - nx} ${y1 - ny}L${x1 + nx} ${y1 + ny}M${x2 - nx} ${y2 - ny}L${x2 + nx} ${y2 + ny}`} />
+          <text x={(x1 + x2) / 2 + text * .4} y={(y1 + y2) / 2 + text * .35} fontSize={text * .85} className="sl-text sl-dim-text">{d.label}</text>
         </g>
       })}
       <g aria-hidden="true">
@@ -241,14 +321,15 @@ function SiteDrawing({ eventId, layout, disabled, selectedId, problemIds, onSele
         {up !== null && <g transform={`translate(${maxX - 8} ${maxY - 9}) rotate(${-up})`}><path className="sl-scale" d="M0 4V-4M-1.8 -1.2L0 -4L1.8 -1.2" /><text y={-5.2} fontSize={text * .85} textAnchor="middle" className="sl-text">N</text></g>}
       </g>
     </svg>
+    </div>
   </figure>
 }
 
-function ItemShape({ item, text }: { item: SiteItem; text: number }) {
+function ItemShape({ item, text, minText = 0 }: { item: SiteItem; text: number; minText?: number }) {
   const x0 = item.x - item.width / 2, y0 = item.y - item.depth / 2
   const tall = item.depth > item.width * 1.6
   const label = item.label
-  const labelSize = item.kind === 'tent' ? Math.min(text, item.width / 3) : text * (item.kind === 'building' || item.kind === 'activity' || item.kind === 'street' ? 1 : .8)
+  const labelSize = Math.max(minText, item.kind === 'tent' ? Math.min(text, item.width / 3) : text * (item.kind === 'building' || item.kind === 'activity' || item.kind === 'street' ? 1 : .8))
   return <g transform={`rotate(${item.rotation} ${item.x} ${item.y})`}>
     {item.kind === 'extinguisher'
       ? <circle cx={item.x} cy={item.y} r={Math.max(item.width, 1.2) / 2 + .3} className="sl-extinguisher" />
@@ -262,15 +343,21 @@ function ItemShape({ item, text }: { item: SiteItem; text: number }) {
     })}
     {item.kind === 'restroom' && <text x={item.x} y={item.y + text * .3} fontSize={Math.min(text * .8, item.width * .5)} textAnchor="middle" className="sl-text">WC</text>}
     {label && item.kind !== 'trash-can' && item.kind !== 'extinguisher' && item.kind !== 'restroom' && (
-      tall && item.kind === 'street'
+      tall && (item.kind === 'street' || label.length * labelSize * .56 > item.width)
         ? <text x={item.x} y={item.y} fontSize={labelSize} textAnchor="middle" className="sl-text sl-muted" transform={`rotate(90 ${item.x} ${item.y})`}>{label}</text>
         : <text x={item.x} y={item.kind === 'tent' ? item.y - item.depth * .08 : item.kind === 'building' || item.kind === 'activity' ? y0 + labelSize * 1.4 : item.y + labelSize * .35}
           fontSize={labelSize} textAnchor="middle" className={`sl-text${item.kind === 'building' || item.kind === 'street' || item.kind === 'obstacle' ? ' sl-muted' : ''}`}>
           {wrap(label, item.kind === 'tent' ? Infinity : item.width - 2, labelSize).map((line, i) => <tspan key={i} x={item.x} dy={i ? labelSize * 1.15 : 0}>{line}</tspan>)}</text>)}
-    {item.vendor && <text x={item.x} y={y0 + item.depth + text} fontSize={text * .7} textAnchor="middle" className="sl-text sl-muted">{item.vendor}</text>}
+    {item.vendor && <text x={item.x} y={y0 + item.depth + text} fontSize={text * .7} textAnchor="middle" className="sl-text sl-muted">{fitText(item.vendor, item.width + 1, text * .7)}</text>}
     {item.notes && (item.kind === 'building' || item.kind === 'activity') && item.width > 30 && <text x={item.x} y={y0 + labelSize * (1.4 + 1.15 * wrap(label, item.width - 2, labelSize).length) + text * .4} fontSize={text * .7} textAnchor="middle" className="sl-text sl-muted">
       {wrap(item.notes, item.width - 2, text * .7).map((line, i) => <tspan key={i} x={item.x} dy={i ? text * .8 : 0}>{line}</tspan>)}</text>}
   </g>
+}
+
+/** Shorten a single line to fit a width, ending in an ellipsis. */
+function fitText(value: string, widthFt: number, size: number): string {
+  const max = Math.max(3, Math.floor(widthFt / (size * .56)))
+  return value.length <= max ? value : `${value.slice(0, max - 1).trimEnd()}…`
 }
 
 /** Greedy word wrap using an approximate glyph width, so labels stay inside their area. */
@@ -348,6 +435,14 @@ function NumberField({ label, value, min, max, step = 1, integer = false, disabl
     aria-invalid={!valid(Number(text)) || text === '' ? true : undefined}
     onChange={e => { setText(e.target.value); const n = Number(e.target.value); if (e.target.value !== '' && valid(n)) onCommit(n) }}
     onBlur={() => { if (text === '' || !valid(Number(text))) setText(String(value)) }} /></label>
+}
+
+/** Print only the site plan: the title block and drawing on page 1, then the checks, vendors and inventory. */
+function printSitePlan() {
+  document.body.dataset.print = 'site'
+  const done = () => { delete document.body.dataset.print; window.removeEventListener('afterprint', done) }
+  window.addEventListener('afterprint', done)
+  window.print()
 }
 
 function downloadSvg(eventId: string, name: string) {

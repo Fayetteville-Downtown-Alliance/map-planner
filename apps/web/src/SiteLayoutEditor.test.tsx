@@ -97,4 +97,30 @@ describe('event site layout editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Place on the draft map' }))
     expect(place).toHaveBeenLastCalledWith('tent-1')
   })
+
+  it('keeps the drawing to one tab stop, marks the group break and frames the lot until surroundings are shown', () => {
+    render(<Harness initial={preset()} />)
+    const svg = drawing()
+    expect(svg.querySelectorAll('[tabindex="0"]')).toHaveLength(1)
+    expect(within(svg).getByRole('img', { name: 'Break between tent groups: 17 ft' })).toBeTruthy()
+    const framed = svg.getAttribute('viewBox')!.split(' ').map(Number)
+    fireEvent.click(screen.getByLabelText('Show surroundings'))
+    const wide = drawing().getAttribute('viewBox')!.split(' ').map(Number)
+    expect(wide[3]).toBeGreaterThan(framed[3] + 100) // Hay St and the Art Center front come into view
+    fireEvent.click(screen.getByLabelText('Show distances'))
+    expect(within(drawing()).queryByRole('img', { name: /Break between tent groups/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    expect(drawing().getAttribute('data-zoom')).toBe('1.5')
+  })
+
+  it('reveals the item editor after a tap on a narrow screen', () => {
+    const matchMedia = vi.fn(() => ({ matches: true })) as unknown as typeof window.matchMedia
+    vi.stubGlobal('matchMedia', matchMedia)
+    const scrolled = vi.fn(); Element.prototype.scrollIntoView = scrolled
+    render(<Harness initial={preset()} />)
+    fireEvent.click(within(drawing()).getByRole('button', { name: /^Tent 07,/ }))
+    expect(scrolled).toHaveBeenCalled()
+    expect(document.activeElement?.textContent).toBe('Edit Tent 07')
+    vi.unstubAllGlobals()
+  })
 })
