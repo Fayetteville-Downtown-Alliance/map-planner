@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { regions, roadsFor } from './index'
-import { anchorAtCenter, arrangeTents, blankSiteLayout, itemAt, localFromLonLat, lonLatFromLocal, siteLayoutGeoJSON, topBearing, footprint, footprintGap, footprintsOverlap, insideBoundary, newSiteItem, presetsForRegion,
+import { anchorAtCenter, closestPoints, siteDimensions, arrangeTents, blankSiteLayout, itemAt, localFromLonLat, lonLatFromLocal, siteLayoutGeoJSON, topBearing, footprint, footprintGap, footprintsOverlap, insideBoundary, newSiteItem, presetsForRegion,
   reviewSiteLayout, siteLayoutPresets, siteLayoutSchema, tentGroups, type SiteItem, type SiteLayout } from './site-layout'
 
 const arts = () => structuredClone(siteLayoutPresets.find(preset => preset.id === 'arts-council-lot')!.layout)
@@ -175,5 +175,21 @@ describe('map placement', () => {
     expect(itemAt(placed, 50, 25)?.kind).toBe('tent')
     expect(itemAt(placed, 85, 25)?.kind).toBe('keep-clear')
     expect(itemAt(placed, 5, 5)).toBeUndefined()
+  })
+})
+
+describe('dimension callouts', () => {
+  it('finds the closest points between footprints', () => {
+    const c = closestPoints(footprint({ x: 0, y: 0, width: 10, depth: 10, rotation: 0 }), footprint({ x: 0, y: 27, width: 10, depth: 10, rotation: 0 }))
+    expect(c.distance).toBeCloseTo(17)
+    expect(c.from[1]).toBeCloseTo(5); expect(c.to[1]).toBeCloseTo(22)
+  })
+
+  it('marks the 17 ft break between the Arts Council tent groups and their nearest buildings', () => {
+    const dims = siteDimensions(arts())
+    expect(dims.filter(d => d.kind === 'group-break').map(d => d.label)).toEqual(['17 ft'])
+    const clearances = dims.filter(d => d.kind === 'building-clearance').map(d => d.distance)
+    expect(Math.min(...clearances)).toBeCloseTo(20)
+    expect(dims.every(d => d.distance <= 40)).toBe(true)
   })
 })

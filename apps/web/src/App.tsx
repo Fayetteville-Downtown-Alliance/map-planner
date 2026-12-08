@@ -303,7 +303,8 @@ function Editor({ initial, onSaved, hostedPreview = false }: { initial: EventRec
     </section>
 
     <SiteLayoutEditor eventId={event.id} regionId={event.regionId} value={siteLayout} disabled={!editable} onChange={changeSiteLayout}
-      selectedId={siteSelection} onSelect={setSiteSelection} mapTarget={siteTarget} onPlaceOnMap={placeOnMap} />
+      selectedId={siteSelection} onSelect={setSiteSelection} mapTarget={siteTarget} onPlaceOnMap={placeOnMap}
+      printTitle={`${event.title}, ${eventDay.format(new Date(event.date))}`} />
 
     {!startingEmpty && <div className="save-bar">
       <button className="primary" disabled={!editable || !dirty} onClick={() => void perform('save')}>{busy ? 'Working…' : 'Save draft'}</button>

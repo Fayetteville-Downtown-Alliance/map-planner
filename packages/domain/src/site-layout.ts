@@ -354,3 +354,43 @@ export function rotateSite(layout: SiteLayout, top: number): SiteAnchor | undefi
   const centre = lonLatFromLocal(layout.anchor, (Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2)
   return anchorAtCenter(layout, centre, top)
 }
+
+/** The closest pair of points between two separate convex footprints, for drawing dimension callouts. */
+export function closestPoints(a: Point[], b: Point[]): { from: Point; to: Point; distance: number } {
+  let best = { from: a[0], to: b[0], distance: Infinity }
+  const consider = (p: Point, poly: Point[], reverse: boolean) => {
+    for (let i = 0; i < poly.length; i++) {
+      const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length]
+      const dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy
+      const t = len ? Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / len)) : 0
+      const q: Point = [ax + t * dx, ay + t * dy], distance = Math.hypot(p[0] - q[0], p[1] - q[1])
+      if (distance < best.distance - epsilon) best = reverse ? { from: q, to: p, distance } : { from: p, to: q, distance }
+    }
+  }
+  for (const p of a) consider(p, b, false)
+  for (const p of b) consider(p, a, true)
+  return best
+}
+export type SiteDimension = { kind: 'group-break' | 'building-clearance'; from: [number, number]; to: [number, number]; distance: number; label: string; itemIds: [string, string] }
+/** Callouts a reviewer looks for: the gap between neighbouring tent groups and each group's nearest building. */
+export function siteDimensions(layout: SiteLayout, withinFt = 40): SiteDimension[] {
+  const tents = new Map(layout.items.filter(item => item.kind === 'tent').map(item => [item.id, item]))
+  const groups = tentGroups(layout).map(group => group.itemIds.map(id => tents.get(id)!))
+  const nearest = (left: SiteItem[], right: SiteItem[]) => {
+    let best: { a: SiteItem; b: SiteItem; c: ReturnType<typeof closestPoints> } | null = null
+    for (const a of left) for (const b of right) {
+      const c = closestPoints(footprint(a), footprint(b))
+      if (!best || c.distance < best.c.distance) best = { a, b, c }
+    }
+    return best
+  }
+  const dims: SiteDimension[] = []
+  const push = (kind: SiteDimension['kind'], found: ReturnType<typeof nearest>) => {
+    if (!found || found.c.distance <= epsilon || found.c.distance > withinFt) return
+    dims.push({ kind, from: found.c.from, to: found.c.to, distance: found.c.distance, label: `${Math.round(found.c.distance * 10) / 10} ft`, itemIds: [found.a.id, found.b.id] })
+  }
+  for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) push('group-break', nearest(groups[i], groups[j]))
+  const buildings = layout.items.filter(item => structureKinds.has(item.kind))
+  for (const group of groups) push('building-clearance', nearest(group, buildings))
+  return dims
+}
