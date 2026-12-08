@@ -51,3 +51,4 @@ export async function inspectLayer(sourceId: string, fetcher: typeof fetch = fet
     formats: typeof d.supportedQueryFormats === 'string' ? d.supportedQueryFormats.split(',').map(x => x.trim()) : [],
     fields, retrievedAt: new Date().toISOString(), rights: 'unreviewed' }
 }
+export * from './nearby'
