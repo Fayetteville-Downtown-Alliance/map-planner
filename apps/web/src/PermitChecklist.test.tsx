@@ -67,6 +67,23 @@ describe('PermitChecklist', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Too many lookups. Try again in a minute.')
   })
 
+  it('drops an earlier match when a later lookup fails', async () => {
+    // Security and quality reviews of PR #68: a failed retry left the earlier "Possibly on file" match on screen.
+    const fetch = respond(200, result([fire])); vi.stubGlobal('fetch', fetch)
+    render(<PermitChecklist plan={plan({ siteLayout: layout() })} regionId="fayetteville" date="2026-12-12" today="2026-11-02" />)
+    const look = screen.getByRole('button', { name: 'Look for permits on file' })
+    fireEvent.click(look)
+    expect(await screen.findByText('Possibly on file. Check that it is for this event:')).toBeTruthy()
+    fetch.mockImplementation(async () => new Response(JSON.stringify({ error: { code: 'source_rate_limit', message: 'Slow down.' } }), { status: 429 }))
+    fireEvent.click(look)
+    expect((await screen.findByRole('alert')).textContent).toBe('Too many lookups. Try again in a minute.')
+    expect(screen.queryByText(/Possibly on file|FIRE-SYN-0001|No matching/)).toBeNull()
+    fetch.mockImplementation(async () => { throw new TypeError('network down') })
+    fireEvent.click(look)
+    expect((await screen.findByRole('alert')).textContent).toBe('County permit records could not be read. Your plan is unchanged.')
+    expect(screen.queryByText(/Possibly on file|FIRE-SYN-0001/)).toBeNull()
+  })
+
   it('is not shown outside the Fayetteville and Cumberland County regions', () => {
     render(<PermitChecklist plan={plan()} regionId="demo-east" date="2026-12-12" today="2026-11-02" />)
     expect(screen.queryByText('Permit checklist')).toBeNull()

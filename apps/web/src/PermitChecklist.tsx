@@ -33,7 +33,8 @@ export function PermitChecklist({ plan, regionId, date, today = easternToday() }
     if (!center) return
     controller.current?.abort()
     const own = new AbortController(); controller.current = own
-    setLoading(true); setError('')
+    // Never leave an earlier match on screen beside a failed lookup.
+    setLoading(true); setError(''); setResult(null)
     const params = new URLSearchParams({ lon: center.lon.toFixed(6), lat: center.lat.toFixed(6), radius: String(permitMatchRadiusM), date })
     try {
       const parsed = nearbyResultSchema.safeParse(await read<unknown>(`/api/v1/organizations/sandbox/nearby?${params}`, own.signal))

@@ -113,6 +113,19 @@ describe('nearby panel', () => {
     expect((await screen.findByText('Nearby records could not be read. Your plan is unchanged.')).getAttribute('role')).toBe('alert')
   })
 
+  it('drops earlier results when a later check fails', async () => {
+    // Same flaw the PR #68 reviews found in the permit checklist: a failed retry kept the earlier results on screen.
+    vi.stubGlobal('fetch', respond(200, result))
+    render(<NearbyPanel plan={placed()} regionId="fayetteville" date="2026-12-12" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Check nearby' }))
+    expect(await screen.findByRole('heading', { name: 'Development reviews' })).toBeTruthy()
+    vi.stubGlobal('fetch', respond(429, { error: { code: 'rate_limited', message: 'Slow down.' } }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check nearby' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Too many lookups. Try again in a minute.')
+    expect(screen.queryByRole('heading', { name: 'Development reviews' })).toBeNull()
+    expect(screen.queryByText('Synthetic Hay Street Lofts')).toBeNull()
+  })
+
   it('drops results and any check in flight when the place, radius or date changes', async () => {
     // Quality review of PR #64: results for one place stayed on screen under the new "Centered on" line.
     const fetch = respond(200, result); vi.stubGlobal('fetch', fetch)

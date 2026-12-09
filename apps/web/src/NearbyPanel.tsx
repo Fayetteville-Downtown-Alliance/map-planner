@@ -73,7 +73,8 @@ export function NearbyPanel({ plan, regionId, date }: { plan: Plan; regionId: st
     if (!center || outside) return
     controller.current?.abort()
     const own = new AbortController(); controller.current = own
-    setLoading(true); setError('')
+    // Never leave earlier results on screen beside a failed check.
+    setLoading(true); setError(''); setRun(null)
     const query = new URLSearchParams({ lon: center.lon.toFixed(6), lat: center.lat.toFixed(6), radius: String(radius), date })
     try {
       const parsed = nearbyResultSchema.safeParse(await read<unknown>(`/api/v1/organizations/sandbox/nearby?${query}`, own.signal))
