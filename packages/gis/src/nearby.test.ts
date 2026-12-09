@@ -138,6 +138,11 @@ it('refuses lookups outside the contract before any request', async () => {
   await expect(lookupNearby({ ...lookup(), lon: 0 }, fetcher)).rejects.toThrow()
   await expect(lookupNearby({ ...lookup(), radiusM: 5_000 }, fetcher)).rejects.toThrow()
   await expect(lookupNearby({ ...lookup(), windows: { ...lookup().windows, reviewsFrom: "2026-01-01' OR 1=1 --" } }, fetcher)).rejects.toThrow()
+  // Security review of PR #64: Date.parse accepts 2026-02-30 (it becomes March 2), so impossible days must be refused too.
+  for (const day of ['2026-02-30', '2026-13-01', '2026-04-31']) {
+    await expect(lookupNearby({ ...lookup(), windows: { ...lookup().windows, permitsFrom: day } }, fetcher)).rejects.toThrow()
+    await expect(lookupNearby({ ...lookup(), today: day }, fetcher)).rejects.toThrow()
+  }
   expect(fetcher).not.toHaveBeenCalled()
 })
 

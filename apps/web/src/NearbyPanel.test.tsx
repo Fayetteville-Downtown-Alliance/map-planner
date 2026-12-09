@@ -120,4 +120,40 @@ describe('nearby panel', () => {
     expect(screen.queryByRole('button', { name: 'Check nearby' })).toBeNull()
     expect(fetch).not.toHaveBeenCalled()
   })
+
+  it('drops results and any check in flight when the place, radius or date changes', async () => {
+    // Quality review of PR #64: results for one place stayed on screen under the new "Centered on" line.
+    const fetch = respond(200, result); vi.stubGlobal('fetch', fetch)
+    const { rerender } = render(<NearbyPanel plan={placed()} regionId="fayetteville" date="2026-12-12" />)
+    const check = () => fireEvent.click(screen.getByRole('button', { name: 'Check nearby' }))
+    check(); await screen.findByRole('heading', { name: 'Development reviews' })
+    const moved = placed(); if (moved.version === 3 && moved.siteLayout?.anchor) moved.siteLayout.anchor = { ...moved.siteLayout.anchor, lon: moved.siteLayout.anchor.lon + 0.002 }
+    rerender(<NearbyPanel plan={moved} regionId="fayetteville" date="2026-12-12" />)
+    expect(screen.queryByRole('heading', { name: 'Development reviews' })).toBeNull()
+    check(); await screen.findByRole('heading', { name: 'Development reviews' })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search radius' }), { target: { value: '600' } })
+    expect(screen.queryByRole('heading', { name: 'Development reviews' })).toBeNull()
+    check(); await screen.findByRole('heading', { name: 'Development reviews' })
+    rerender(<NearbyPanel plan={moved} regionId="fayetteville" date="2026-12-13" />)
+    expect(screen.queryByRole('heading', { name: 'Development reviews' })).toBeNull()
+    // A check still in flight when the date changes is aborted and never shown.
+    let resolve!: (r: Response) => void
+    vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(() => new Promise<Response>(r => { resolve = r })))
+    check(); const signal = (vi.mocked(globalThis.fetch).mock.calls[0][1] as RequestInit).signal!
+    rerender(<NearbyPanel plan={moved} regionId="fayetteville" date="2026-12-14" />)
+    expect(signal.aborted).toBe(true)
+    expect(screen.queryByRole('status')).toBeNull()
+    resolve(Response.json(result))
+    await new Promise(r => setTimeout(r, 0))
+    expect(screen.queryByRole('heading', { name: 'Development reviews' })).toBeNull()
+  })
+
+  it('says a failed source could not be read instead of calling it read', async () => {
+    const failed = { ...result, sources: result.sources.map((s, i) => i === 0 ? { ...s, error: 'The source could not be read.' } : s) }
+    vi.stubGlobal('fetch', respond(200, failed))
+    render(<NearbyPanel plan={placed()} regionId="fayetteville" date="2026-12-12" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Check nearby' }))
+    expect(await screen.findByText(/^City of Fayetteville Technical Review Committee cases, could not be read at/)).toBeTruthy()
+    expect(screen.getByText(/^Cumberland County EnerGov permits, read$/)).toBeTruthy()
+  })
 })

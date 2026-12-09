@@ -73,7 +73,9 @@ async function queryJson(url: string, fetcher: typeof fetch): Promise<Record<str
   return d
 }
 
+/** A real calendar day: Date.parse would turn 2026-02-30 into March 2, so round-trip it. */
 const isDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`))
+  && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s
 const addYears = (day: string, years: number) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCFullYear(d.getUTCFullYear() + years); return d.toISOString().slice(0, 10) }
 /** ArcGIS dates are epoch milliseconds; anything outside 1990-01-01 .. today + 2 years is treated as unknown. */
 export function nearbyDate(value: unknown, today: string): string | null {

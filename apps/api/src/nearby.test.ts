@@ -146,3 +146,15 @@ it('keeps nearby results out of saved plans, the public plan and the closure fee
   for (const text of outputs) expect(text).not.toMatch(/nearby|Synthetic Hay|TRC-SYN|FIRE-SYN|cumberland-permits|fayetteville-trc/i)
   expect(JSON.stringify(store.get('sandbox', created.id))).not.toMatch(/TRC-SYN|FIRE-SYN/)
 })
+
+it('keeps a bounded number of cached results, dropping the oldest first', async () => {
+  // Lumo review of PR #64: distinct coordinates could grow the cache without limit (default 200 entries).
+  const app = createApp(store, { sandbox: true, nearbyCacheLimit: 3, nearbyLookup: lookup => { lookups.push(lookup); return answer(lookup) } })
+  const query = (i: number) => `lon=${(-78.8815 + i * 0.0001).toFixed(4)}&lat=35.053&radius=300&date=2026-12-12`
+  for (let i = 0; i < 4; i++) expect((await get(app, query(i))).status).toBe(200)
+  expect(lookups).toHaveLength(4)
+  for (const i of [1, 2, 3]) expect((await get(app, query(i))).status).toBe(200)   // the newest three are cached
+  expect(lookups).toHaveLength(4)
+  expect((await get(app, query(0))).status).toBe(200)                              // the oldest was evicted
+  expect(lookups).toHaveLength(5)
+})

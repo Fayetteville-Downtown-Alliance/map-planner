@@ -50,7 +50,7 @@ export const nearbySourceStatusSchema = z.object({
   sourceId: z.enum(nearbySourceIds),
   name: z.string(),
   url: z.string().url(),
-  /** When this service read the source. */
+  /** When this service last tried the source; with `error` set, the read failed at this time. */
   retrievedAt: z.iso.datetime(),
   /** Newest record date in the whole source, used to judge freshness. */
   newestRecord: day.nullable(),

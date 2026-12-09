@@ -27,7 +27,7 @@ const currentEasternDate = (now = new Date()) => {
 const isCalendarDate = (date: string) => { const d = new Date(`${date}T12:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === date }
 const roundCoordinate = (value: number) => Math.round(value * 1e5) / 1e5
 export function createApp(store: PlannerStore, options: { sandbox: boolean; fetcher?: typeof fetch; hostedPreview?: boolean; buildRevision?: string
-  nearbyFetcher?: typeof fetch; nearbyLookup?: (lookup: NearbyLookup) => Promise<NearbyLookupResult> }) {
+  nearbyFetcher?: typeof fetch; nearbyLookup?: (lookup: NearbyLookup) => Promise<NearbyLookupResult>; nearbyCacheLimit?: number }) {
   if (!options.sandbox) throw new Error('Only the local synthetic sandbox is supported. Production authentication is not implemented.')
   const app = new Hono()
   app.use('/api/*', async (c, next) => {
@@ -83,7 +83,7 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
   }
   // Private planner context from public City and County layers: never stored in plans, published or offered in closure feeds.
   const nearbyLookup = options.nearbyLookup ?? ((lookup: NearbyLookup) => lookupNearby(lookup, options.nearbyFetcher))
-  const nearbyCache = new Map<string, { expires: number; result: NearbyResult }>()
+  const nearbyCache = new Map<string, { expires: number; result: NearbyResult }>(), nearbyCacheLimit = options.nearbyCacheLimit ?? 200
   const nearbyLookups: number[] = []
   const nearbyUnavailable = { error: { code: 'source_unavailable', message: 'Nearby development and permit sources could not be read. Your plan is unchanged; try again later.' } }
   app.get(`${orgPath}/nearby`, async c => {
@@ -106,6 +106,8 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
     if (!parsed.success) { console.error('[map-planner] Nearby result was invalid', { paths: parsed.error.issues.slice(0, 5).map(i => i.path.join('.')) }); return c.json(nearbyUnavailable, 502) }
     if (parsed.data.sources.every(source => source.error !== undefined)) return c.json(nearbyUnavailable, 502)
     for (const [k, entry] of nearbyCache) if (entry.expires <= now) nearbyCache.delete(k)
+    // Bounded: distinct coordinates must not grow memory without limit. Maps keep insertion order, so drop the oldest.
+    while (nearbyCache.size >= nearbyCacheLimit) nearbyCache.delete(nearbyCache.keys().next().value!)
     nearbyCache.set(key, { expires: now + 10 * 60_000, result: parsed.data })
     return c.json(parsed.data)
   })

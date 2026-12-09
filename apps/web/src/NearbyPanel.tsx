@@ -59,6 +59,13 @@ export function NearbyPanel({ plan, regionId, date, hostedPreview = false }: { p
   const [error, setError] = useState('')
   const controller = useRef<AbortController | null>(null)
   useEffect(() => () => controller.current?.abort(), [])
+  // Results belong to one place, date and radius: when any of them changes, drop the old run and any check
+  // still in flight, so the panel never shows another location's records under the new "Centered on" line.
+  const query = center ? `${center.lon.toFixed(6)},${center.lat.toFixed(6)}|${date}|${radius}` : ''
+  useEffect(() => {
+    controller.current?.abort(); controller.current = null
+    setRun(null); setError(''); setLoading(false)
+  }, [query])
   if (!(nearbyRegionIds as readonly string[]).includes(regionId)) return null
   const outside = center && !inBounds(center)
 
@@ -121,7 +128,7 @@ function NearbyResults({ run: { result, label } }: { run: Run }) {
         </section>
       })}
     <ul className="nearby-sources">{result.sources.map(source => <li key={source.sourceId}>
-      {source.name}, read <time dateTime={source.retrievedAt}>{readFormat.format(new Date(source.retrievedAt))}</time>
+      {source.name}, {source.error ? 'could not be read at' : 'read'} <time dateTime={source.retrievedAt}>{readFormat.format(new Date(source.retrievedAt))}</time>
     </li>)}</ul>
   </div>
 }
