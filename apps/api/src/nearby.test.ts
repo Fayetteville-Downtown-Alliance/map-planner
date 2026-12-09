@@ -9,7 +9,7 @@ let lookups: NearbyLookup[]
 let answer: (lookup: NearbyLookup) => Promise<NearbyLookupResult>
 beforeEach(() => { store = new PlannerStore(':memory:'); lookups = []; answer = async () => synthetic() })
 afterEach(() => store.close())
-const makeApp = (options: { hostedPreview?: boolean } = {}) => createApp(store, { sandbox: true, ...options,
+const makeApp = (options: { hostedPreview?: boolean; nearbyCacheLimit?: number } = {}) => createApp(store, { sandbox: true, ...options,
   nearbyLookup: lookup => { lookups.push(lookup); return answer(lookup) } })
 const get = (app: ReturnType<typeof createApp>, query: string) => app.request(`http://127.0.0.1:8788/api/v1/organizations/sandbox/nearby?${query}`)
 const easternToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date())
@@ -77,6 +77,13 @@ it('serves repeated queries from the cache, normalizing coordinates to five deci
   await get(app, 'lon=-78.8815&lat=35.053&radius=300&date=2026-12-13')
   expect(lookups).toHaveLength(3)
 })
+
+it('does not cache when the nearby cache limit is zero', async () => {
+  const app = makeApp({ nearbyCacheLimit: 0 })
+  expect((await get(app, lot)).status).toBe(200)
+  expect((await get(app, lot)).status).toBe(200)
+  expect(lookups).toHaveLength(2)
+}, 2000)
 
 it('limits upstream lookups to 20 per minute while still serving cached results', async () => {
   const app = makeApp()

@@ -105,10 +105,12 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
     const parsed = nearbyResultSchema.safeParse({ center, radiusM: query.radius, windows, items: found.items, sources: found.sources })
     if (!parsed.success) { console.error('[map-planner] Nearby result was invalid', { paths: parsed.error.issues.slice(0, 5).map(i => i.path.join('.')) }); return c.json(nearbyUnavailable, 502) }
     if (parsed.data.sources.every(source => source.error !== undefined)) return c.json(nearbyUnavailable, 502)
-    for (const [k, entry] of nearbyCache) if (entry.expires <= now) nearbyCache.delete(k)
-    // Bounded: distinct coordinates must not grow memory without limit. Maps keep insertion order, so drop the oldest.
-    while (nearbyCache.size >= nearbyCacheLimit) nearbyCache.delete(nearbyCache.keys().next().value!)
-    nearbyCache.set(key, { expires: now + 10 * 60_000, result: parsed.data })
+    if (nearbyCacheLimit >= 1) {
+      for (const [k, entry] of nearbyCache) if (entry.expires <= now) nearbyCache.delete(k)
+      // Bounded: distinct coordinates must not grow memory without limit. Maps keep insertion order, so drop the oldest.
+      while (nearbyCache.size >= nearbyCacheLimit) nearbyCache.delete(nearbyCache.keys().next().value!)
+      nearbyCache.set(key, { expires: now + 10 * 60_000, result: parsed.data })
+    }
     return c.json(parsed.data)
   })
   app.get('/api/v1/regions/:region/roads', c => {
