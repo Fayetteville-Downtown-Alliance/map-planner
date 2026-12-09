@@ -27,6 +27,10 @@ export const nearbyQuerySchema = z.object({
 }).strict()
 export type NearbyQuery = z.infer<typeof nearbyQuerySchema>
 
+/** What an event permit is for, from the County's permit type and work class. */
+export const nearbyPermitClasses = ['special-event', 'tents', 'fireworks', 'temporary-power'] as const
+export type NearbyPermitClass = typeof nearbyPermitClasses[number]
+
 export const nearbyItemSchema = z.object({
   /** `${sourceId}:${source record key}`, stable across refreshes. */
   id: z.string().max(120),
@@ -41,6 +45,8 @@ export const nearbyItemSchema = z.object({
   date: day.nullable(),
   dateLabel: z.enum(['Review meeting', 'Applied', 'Issued']),
   status: z.string().max(60).nullable(),
+  /** Set on event permits only. */
+  permitClass: z.enum(nearbyPermitClasses).optional(),
   lon: z.number(), lat: z.number(),
   distanceM: z.number().nonnegative(),
 }).strict()

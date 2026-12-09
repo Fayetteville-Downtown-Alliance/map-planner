@@ -9,6 +9,7 @@ import regionalRoadCatalogs from './regional-road-catalogs.json'
 import { publicSiteLayout, publicSiteLayoutSchema, siteLayoutSchema } from './site-layout'
 export * from './site-layout'
 export * from './nearby'
+export * from './permits'
 
 export { streetSearchTerms } from './road-search'
 
