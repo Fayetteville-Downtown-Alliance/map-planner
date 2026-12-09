@@ -47,8 +47,8 @@ const result: NearbyResult = {
       detail: 'Building (Commercial)', date: null, dateLabel: 'Applied', status: null, lon: -78.88, lat: 35.054, distanceM: 200 },
   ],
   sources: [
-    { sourceId: 'fayetteville-trc', name: 'City of Fayetteville Technical Review Committee cases', url: 'https://example.org/trc', retrievedAt: '2026-12-08T15:00:00Z', newestRecord: '2026-12-05', stale: false, rights: 'unreviewed' },
-    { sourceId: 'cumberland-permits', name: 'Cumberland County EnerGov permits', url: 'https://example.org/permits', retrievedAt: '2026-12-08T15:00:00Z', newestRecord: '2026-09-07', stale: true, rights: 'unreviewed' },
+    { sourceId: 'fayetteville-trc', name: 'City of Fayetteville Technical Review Committee cases', url: 'https://example.org/trc', retrievedAt: '2026-12-08T15:00:00Z', newestRecord: '2026-12-05', stale: false, rights: 'public-record' },
+    { sourceId: 'cumberland-permits', name: 'Cumberland County EnerGov permits', url: 'https://example.org/permits', retrievedAt: '2026-12-08T15:00:00Z', newestRecord: '2026-09-07', stale: true, rights: 'public-record' },
   ],
 }
 const placed = () => plan({ siteLayout: layout() })
@@ -65,7 +65,7 @@ describe('nearby panel', () => {
     render(<NearbyPanel plan={plan()} regionId="fayetteville" date="2026-12-12" />)
     expect((screen.getByRole('button', { name: 'Check nearby' }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByText('Place the site or map a restriction first.')).toBeTruthy()
-    expect(screen.getByText('Rights unreviewed. Private to planners; never published.')).toBeTruthy()
+    expect(screen.getByText('Public City and County records. Private to planners; never published.')).toBeTruthy()
     expect(fetch).not.toHaveBeenCalled()
   })
 
@@ -91,7 +91,7 @@ describe('nearby panel', () => {
     expect(screen.getByText('County permits: newest record Sep 7, 2026. Newer permits are missing, so an empty list does not mean nothing is nearby.')).toBeTruthy()
     expect(screen.queryByText(/City development reviews: newest record/)).toBeNull()
     expect(screen.getByText(/Cumberland County EnerGov permits, read/)).toBeTruthy()
-    expect(screen.getByText('Rights unreviewed. Private to planners; never published.')).toBeTruthy()
+    expect(screen.getByText('Public City and County records. Private to planners; never published.')).toBeTruthy()
   })
 
   it('shows an empty run and a failed source without hiding the other', async () => {
@@ -111,14 +111,6 @@ describe('nearby panel', () => {
     vi.stubGlobal('fetch', respond(200, { ...result, items: [{ bogus: true }] }))
     fireEvent.click(screen.getByRole('button', { name: 'Check nearby' }))
     expect((await screen.findByText('Nearby records could not be read. Your plan is unchanged.')).getAttribute('role')).toBe('alert')
-  })
-
-  it('is off in the hosted preview', () => {
-    const fetch = respond(200, result); vi.stubGlobal('fetch', fetch)
-    render(<NearbyPanel plan={placed()} regionId="fayetteville" date="2026-12-12" hostedPreview />)
-    expect(screen.getByText('Nearby checks are off in the hosted preview.')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Check nearby' })).toBeNull()
-    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('drops results and any check in flight when the place, radius or date changes', async () => {

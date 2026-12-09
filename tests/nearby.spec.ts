@@ -17,7 +17,7 @@ test('checks nearby development and permits around the site, privately and only 
   await page.getByText('Nearby development and permits', { exact: true }).click()
   const panel = page.locator('details.nearby')
   await expect(panel.getByText('Centered on the site layout.')).toBeVisible()
-  await expect(panel.getByText('Rights unreviewed. Private to planners; never published.')).toBeVisible()
+  await expect(panel.getByText('Public City and County records. Private to planners; never published.')).toBeVisible()
   const check = panel.getByRole('button', { name: 'Check nearby' })
   expect((await check.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   expect(lookups, 'nothing is fetched before the button is pressed').toEqual([])

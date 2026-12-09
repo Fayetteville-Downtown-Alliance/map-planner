@@ -65,8 +65,8 @@ Research and bounded query receipts are in [engineering/GIS integrations](10-eng
 
 ## Nearby development and permits — December 8, 2026
 
-- D14: The Nearby lookup is private planner context only. Results are fetched on request for one event, cached briefly in memory, and never stored in plans, published, added to closure feeds or exposed through the MCP server. The hosted preview refuses the lookup. See [nearby context](13-nearby-context.md) and the [source inventory](02-source-inventory.md#nearby-lookup-sources-read-only).
+- D14: The Nearby lookup is private planner context only. Results are fetched on request for one event, cached briefly in memory, and never stored in plans, published, added to closure feeds or exposed through the MCP server. The hosted preview serves the lookup as well (owner decision 2026-12-09: both sources are public, taxpayer-funded records), with the same bounds and limits. See [nearby context](13-nearby-context.md) and the [source inventory](02-source-inventory.md#nearby-lookup-sources-read-only).
 
 | ID | Decision | Default proposal | Needed before |
 |---|---|---|---|
-| Q12 | City and County terms for using the TRC layer and the EnerGov permits service in a planner tool; report the County permits service's stale export (newest application 2026-09-07) to County GIS | Show both as rights unreviewed and the County source as stale; ask the City and County GIS teams | Any production use of the Nearby lookup |
+| Q12 | Report the County permits service's stale export (newest application 2026-09-07) to County GIS. Use of both sources was confirmed by the owner on 2026-12-09 as public records | Show the County source as stale and name its newest record | Relying on an empty County permits list |

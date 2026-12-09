@@ -1,6 +1,6 @@
 # Nearby development and permits
 
-Status: building (December 2026). Owner of the contract: the integration session. Sources' rights are unreviewed (Q11).
+Status: shipped (December 2026), in the local sandbox and the hosted preview. Owner of the contract: the integration session. Both sources are public City and County records; the owner confirmed their use on 2026-12-09 (Q12).
 
 ## Why
 
@@ -20,7 +20,7 @@ Ranked uses (decided with the owner on 2026-12-08):
 | `fayetteville-trc` | `services.arcgis.com/j3zNT485kmwrBtMJ/arcgis/rest/services/Map/FeatureServer/0` (feeds the public "TRC Locations" dashboard) | 267 TRC cases since January 2025: case number, development name, address, use, review type, units, meeting date, point | Live: edited 2026-12-08 |
 | `cumberland-permits` | `gis.co.cumberland.nc.us/server/rest/services/Planning/Permits/MapServer/1` | 83,756 EnerGov permits county-wide, Fayetteville included | **Stale: newest application 2026-09-07** |
 
-Data quality to handle: TRC `USER_Status` is empty on 266 of 267 rows, so no lifecycle is shown; review types are inconsistent (`Prelim`/`Preliminary`, `Pre-App`/`Pre-application`, `Courtesy Review`/`TRC Courtesy Review`); some permit issue dates are impossible (`3021-03-30`, 2028–2029 on septic permits). Neither source states a license.
+Data quality to handle: TRC `USER_Status` is empty on 266 of 267 rows, so no lifecycle is shown; review types are inconsistent (`Prelim`/`Preliminary`, `Pre-App`/`Pre-application`, `Courtesy Review`/`TRC Courtesy Review`); some permit issue dates are impossible (`3021-03-30`, 2028–2029 on septic permits). Neither source states a license; both are public records published by the City and County, and the owner confirmed their use on 2026-12-09.
 
 ## Privacy and rights
 
@@ -28,8 +28,9 @@ Data quality to handle: TRC `USER_Status` is empty on 266 of 267 rows, so no lif
   - TRC: `OBJECTID, USER_Case__, USER_Name_of_Development, USER_Location, USER_Use, USER_Type_of_Review, USER_Units, USER_TRC_Date, USER_Status`.
   - Permits: `OBJECTID, PERMITNUMBER, STATUS, TYPE, WORK_CLASS, JURISDICTION, FULLADD, APPLYDATE, ISSUEDATE`.
   - Never `USER_Engineer`, `USER_PIN`, `ASSIGNED_TO`, `DESCRIPTION`, inspector names, or the Code Enforcement and Environmental Health layers.
-- The result is planner-only context. It is not saved in plans, not published, not in closure feeds or the MCP server, and the hosted preview refuses it (it already refuses external sources).
-- Every source status carries `rights: 'unreviewed'` and the UI says the rights are unreviewed. Ask the City and County GIS teams before any production use.
+- The result is planner-only context. It is not saved in plans, not published, not in closure feeds or the MCP server.
+- The hosted preview serves the lookup too (owner decision 2026-12-09). It keeps the same bounds, allowlists and per-workspace limit, behind the preview's per-IP request limiter. Other external source inspection stays off there.
+- Every source status carries `rights: 'public-record'` and the UI says "Public City and County records. Private to planners; never published."
 - Tests and the browser suite use synthetic fixtures only (invented names and addresses). Never copy real rows into the repository.
 
 ## Contract
@@ -67,7 +68,7 @@ GIS (`packages/gis/src/nearby.ts`): `nearbySources`, `lookupNearby(lookup, fetch
 
 API (`apps/api`): `GET /api/v1/organizations/sandbox/nearby?lon=&lat=&radius=&date=`.
 - Parse with `nearbyQuerySchema`; a bad query returns 400.
-- The hosted preview returns 403 `preview_disabled`.
+- The hosted preview serves it the same way (until 2026-12-09 it returned 403 `preview_disabled`).
 - At most 20 lookups per minute, otherwise 429 with `Retry-After: 60`.
 - Results are cached in memory for 10 minutes per query.
 - Responds 200 with `nearbyResultSchema` even when one source fails. Returns 502 only when both fail, and never forwards upstream error text.
@@ -83,10 +84,10 @@ Web (`apps/web/src/NearbyPanel.tsx`), a collapsible "Nearby development and perm
 - **Results:**
   - Grouped as Development reviews, Event permits and Building permits, each item with distance, date label and date, address, reference and status.
   - Each source gets a line with when it was read. A stale source shows a warning naming its newest record date, so an empty list is never read as "nothing nearby".
-  - A failed source shows its error, and "Rights unreviewed. Private to planners." is always shown.
-- **States:** loading, empty, error and hosted-preview off.
+  - A failed source shows its error, and "Public City and County records. Private to planners; never published." is always shown.
+- **States:** loading, empty and error.
 - Works at 320 px; buttons are at least 44 px.
 
 ## Verification
 
-Unit tests for normalization, windows, staleness, allowlisted `outFields`, refusals (redirect, oversize, ArcGIS error), independent source failure and fixture coverage. API tests for bounds, preview refusal, rate limit, cache and the both-failed 502. A web test for center choice and states. A browser test (desktop Chromium, phone Chromium, phone WebKit) using the fixture source, checking no horizontal overflow and that nothing reaches the public plan or closure feed.
+Unit tests for normalization, windows, staleness, allowlisted `outFields`, refusals (redirect, oversize, ArcGIS error), independent source failure and fixture coverage. API tests for bounds, the hosted preview, rate limit, cache and the both-failed 502. A web test for center choice and states. A browser test (desktop Chromium, phone Chromium, phone WebKit) using the fixture source, checking no horizontal overflow and that nothing reaches the public plan or closure feed.

@@ -36,9 +36,9 @@ it('reads the synthetic fixture end to end with normalized, allowlisted items', 
   expect(by['BDCOM-SYN-0004']).toMatchObject({ kind: 'building-permit', date: '2026-07-10' })
   expect(by['BDCOM-SYN-0005']).toMatchObject({ kind: 'building-permit', date: null })
   const [trc, permits] = result.sources
-  expect(trc).toMatchObject({ sourceId: 'fayetteville-trc', stale: false, rights: 'unreviewed' })
+  expect(trc).toMatchObject({ sourceId: 'fayetteville-trc', stale: false, rights: 'public-record' })
   expect(trc.error).toBeUndefined()
-  expect(permits).toMatchObject({ sourceId: 'cumberland-permits', newestRecord: '2026-09-07', stale: true, rights: 'unreviewed' })
+  expect(permits).toMatchObject({ sourceId: 'cumberland-permits', newestRecord: '2026-09-07', stale: true, rights: 'public-record' })
   expect(JSON.stringify(result)).not.toContain('PRIVATE-FIXTURE')
   expect(() => nearbyResultSchema.parse({ center: nearbyFixtureCenter, radiusM: 600, windows: lookup().windows, ...result })).not.toThrow()
 })

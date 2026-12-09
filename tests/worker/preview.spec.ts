@@ -20,6 +20,9 @@ test('isolates browser workspaces, denies forged sessions and preserves transact
     expect((await first.post('/api/v1/organizations/sandbox/events', { headers, data: { ...data, title: 'Different body' } })).status()).toBe(409)
     expect((await first.patch(`/api/v1/organizations/sandbox/events/${event.id}/plan`, { headers: { ...headers, 'Idempotency-Key': crypto.randomUUID() }, data: { expectedRevision: 4, plan: { version: 1, entries: [], notes: '', noRoadClosuresConfirmed: false } } })).status()).toBe(409)
     expect((await first.get('/api/v1/reference-sources/fayetteville-streets/metadata')).status()).toBe(403)
+    // Nearby lookups are on in the hosted preview; an out-of-county query is refused before any City or County request.
+    const nearby = await first.get('/api/v1/organizations/sandbox/nearby?lon=-80&lat=1&date=2026-12-12')
+    expect(nearby.status()).toBe(400); expect((await nearby.json()).error.code).toBe('validation')
     expect((await first.get('/api/v1/session', { headers: { Origin: 'https://untrusted.example' } })).status()).toBe(403)
     const forged = await playwright.request.newContext({ baseURL, ignoreHTTPSErrors: !process.env.MAP_PLANNER_PREVIEW_URL, extraHTTPHeaders: { Cookie: '__Host-mapplanner_preview=v1.'+'0'.repeat(64)+'.1800000000.'+'0'.repeat(64) } })
     expect((await forged.get('/api/v1/organizations/sandbox/events')).status()).toBe(401)
