@@ -277,7 +277,7 @@ body{overflow-wrap:anywhere}input,select,textarea,.form-grid>label{min-width:0}l
 .nearby-results .review-list { padding-left: 1.2rem; }
 .nearby-results .review-list li { margin: .5rem 0; overflow-wrap: anywhere; }
 .nearby-sources { padding-left: 1.2rem; font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
-@media print { .nearby { display: none; } }
+@media print { .nearby, .permits { display: none; } }
 .permits { margin: 1.6rem 0; border-bottom: 1px solid var(--border); padding: 0 0 1rem; }
 .permits > summary { color: var(--brand); font-size: 1.15rem; display: flex; align-items: center; }
 .permits-content { min-width: 0; }
