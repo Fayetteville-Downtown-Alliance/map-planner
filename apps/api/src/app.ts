@@ -81,13 +81,13 @@ export function createApp(store: PlannerStore, options: { sandbox: boolean; fetc
       return c.json(store.update('sandbox', c.req.param('event'), id, body.expectedRevision, action, choice))
     })
   }
-  // Private planner context from public City and County layers: never stored in plans, published or offered in closure feeds.
+  // Private planner context from public City and County records: never stored in plans, published or offered in closure feeds.
+  // Also served by the hosted preview (owner decision 2026-12-09); the per-IP request limiter there bounds it further.
   const nearbyLookup = options.nearbyLookup ?? ((lookup: NearbyLookup) => lookupNearby(lookup, options.nearbyFetcher))
   const nearbyCache = new Map<string, { expires: number; result: NearbyResult }>(), nearbyCacheLimit = options.nearbyCacheLimit ?? 200
   const nearbyLookups: number[] = []
   const nearbyUnavailable = { error: { code: 'source_unavailable', message: 'Nearby development and permit sources could not be read. Your plan is unchanged; try again later.' } }
   app.get(`${orgPath}/nearby`, async c => {
-    if (options.hostedPreview) return c.json({ error: { code: 'preview_disabled', message: 'Nearby development and permit lookups are disabled in the hosted synthetic preview.' } }, 403)
     const query = nearbyQuerySchema.parse(c.req.query())
     if (!isCalendarDate(query.date)) return c.json({ error: { code: 'validation', message: 'date: Use a real calendar date (YYYY-MM-DD).' } }, 400)
     const center = { lon: roundCoordinate(query.lon), lat: roundCoordinate(query.lat) }

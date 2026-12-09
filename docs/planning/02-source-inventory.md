@@ -26,7 +26,7 @@ Source revision: `66a0ebc2510d4ffb0db403fdee10d378ddc57d42`. SHA-256 values are 
 
 ## Nearby lookup sources (read only)
 
-Used by the private "Nearby development and permits" panel; see [nearby context](13-nearby-context.md). Only bounded per-event lookups are made: one point, a radius of at most 800 m, at most 50 records per request, plus one hourly statistics query per source for freshness. Nothing is bulk imported, stored, published or committed; tests use invented fixtures only. Rights for both sources are unreviewed (Q11, Q12).
+Used by the private "Nearby development and permits" panel; see [nearby context](13-nearby-context.md). Only bounded per-event lookups are made: one point, a radius of at most 800 m, at most 50 records per request, plus one hourly statistics query per source for freshness. Nothing is bulk imported, stored, published or committed; tests use invented fixtures only. Both are public City and County records; the owner confirmed their use on 2026-12-09. The County export is stale (Q12).
 
 | Source id | URL | What is used | Currency (observed 2026-12-08) |
 |---|---|---|---|

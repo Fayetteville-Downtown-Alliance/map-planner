@@ -51,7 +51,7 @@ export function nearbyCenter(plan: Plan): NearbyCenter | null {
 const inBounds = ({ lon, lat }: NearbyCenter) => lon >= nearbyBounds.west && lon <= nearbyBounds.east && lat >= nearbyBounds.south && lat <= nearbyBounds.north
 
 type Run = { result: NearbyResult; label: string }
-export function NearbyPanel({ plan, regionId, date, hostedPreview = false }: { plan: Plan; regionId: string; date: string; hostedPreview?: boolean }) {
+export function NearbyPanel({ plan, regionId, date }: { plan: Plan; regionId: string; date: string }) {
   const center = useMemo(() => nearbyCenter(plan), [plan])
   const [radius, setRadius] = useState<number>(300)
   const [run, setRun] = useState<Run | null>(null)
@@ -92,7 +92,6 @@ export function NearbyPanel({ plan, regionId, date, hostedPreview = false }: { p
     <summary>Nearby development and permits</summary>
     <div className="nearby-content">
       <p className="hint">Development reviews and permits around this event, read from public City and County records when you ask. They are not saved in the plan.</p>
-      {hostedPreview ? <p className="notice">Nearby checks are off in the hosted preview.</p> : <>
         <div className="nearby-controls">
           <label>Search radius<select value={radius} onChange={e => setRadius(Number(e.target.value))}>
             {nearbyRadiusOptions.map(option => <option key={option} value={option}>{option} m</option>)}
@@ -105,8 +104,7 @@ export function NearbyPanel({ plan, regionId, date, hostedPreview = false }: { p
         {loading && <p role="status" className="notice">Checking nearby records…</p>}
         {error && <p role="alert" className="error">{error}</p>}
         {run && !loading && <NearbyResults run={run} />}
-      </>}
-      <p className="hint">Rights unreviewed. Private to planners; never published.</p>
+      <p className="hint">Public City and County records. Private to planners; never published.</p>
     </div>
   </details>
 }

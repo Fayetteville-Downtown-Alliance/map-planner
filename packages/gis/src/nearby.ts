@@ -23,7 +23,7 @@ export type NearbyItemRecord = {
   lon: number; lat: number; distanceM: number
 }
 export type NearbySourceRecord = { sourceId: NearbySourceId; name: string; url: string; retrievedAt: string
-  newestRecord: string | null; stale: boolean; error?: string; rights: 'unreviewed' }
+  newestRecord: string | null; stale: boolean; error?: string; rights: 'public-record' }
 export type NearbyLookupResult = { items: NearbyItemRecord[]; sources: NearbySourceRecord[] }
 
 /** Requested `outFields`, per source. Never `*`, never engineer, PIN, inspector or description fields. */
@@ -189,7 +189,7 @@ export async function lookupNearby(lookup: NearbyLookup, fetcher: typeof fetch =
       queryJson(featureUrl(source, lookup), fetcher).then(features).then(f => ({ ok: true as const, features: f }), (e: unknown) => ({ ok: false as const, error: failureText(e) })),
       newestRecord(source, lookup.today, fetcher)])
     const status: NearbySourceRecord = { sourceId: source.id, name: source.name, url: source.url, retrievedAt: new Date().toISOString(),
-      newestRecord: newest, stale: isStale(newest, lookup.today), ...(found.ok ? {} : { error: found.error }), rights: 'unreviewed' }
+      newestRecord: newest, stale: isStale(newest, lookup.today), ...(found.ok ? {} : { error: found.error }), rights: 'public-record' }
     const items: NearbyItemRecord[] = []
     const seen = new Set<string>()
     for (const f of found.ok ? found.features : []) {

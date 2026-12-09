@@ -57,7 +57,8 @@ export const nearbySourceStatusSchema = z.object({
   stale: z.boolean(),
   /** Set when the source could not be read; the other source's items are still returned. */
   error: z.string().max(200).optional(),
-  rights: z.literal('unreviewed'),
+  /** Public City and County records (owner confirmed 2026-12-09); still private planner context, never published. */
+  rights: z.literal('public-record'),
 }).strict()
 export type NearbySourceStatus = z.infer<typeof nearbySourceStatusSchema>
 

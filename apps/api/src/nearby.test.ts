@@ -15,7 +15,7 @@ const get = (app: ReturnType<typeof createApp>, query: string) => app.request(`h
 const easternToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date())
 const status = (sourceId: NearbySourceRecord['sourceId'], extra: Partial<NearbySourceRecord> = {}): NearbySourceRecord => ({
   sourceId, name: `Synthetic ${sourceId}`, url: `https://example.invalid/${sourceId}`, retrievedAt: new Date().toISOString(),
-  newestRecord: '2026-09-07', stale: sourceId === 'cumberland-permits', rights: 'unreviewed', ...extra })
+  newestRecord: '2026-09-07', stale: sourceId === 'cumberland-permits', rights: 'public-record', ...extra })
 const synthetic = (errors: { trc?: string; permits?: string } = {}): NearbyLookupResult => ({
   items: [
     ...(errors.trc ? [] : [{ id: 'fayetteville-trc:TRC-SYN-01', kind: 'development-review' as const, sourceId: 'fayetteville-trc' as const,
@@ -45,14 +45,16 @@ it('refuses queries outside Cumberland County, unsupported radii, bad dates and 
   expect(lookups).toEqual([])
 })
 
-it('refuses the hosted preview before parsing or looking anything up', async () => {
+it('serves the hosted preview with the same validation and lookup as the local sandbox', async () => {
   const app = makeApp({ hostedPreview: true })
-  for (const query of [lot, 'lon=-80&lat=1&radius=900']) {
-    const response = await get(app, query)
-    expect(response.status).toBe(403)
-    expect((await response.json()).error.code).toBe('preview_disabled')
-  }
+  const refused = await get(app, 'lon=-80&lat=1&radius=900')
+  expect(refused.status).toBe(400)
+  expect((await refused.json()).error.code).toBe('validation')
   expect(lookups).toEqual([])
+  const response = await get(app, lot)
+  expect(response.status).toBe(200)
+  expect(lookups).toHaveLength(1)
+  expect((await response.json()).sources.map((s: { rights: string }) => s.rights)).toEqual(['public-record', 'public-record'])
 })
 
 it('returns a validated private result with event-date windows and no-store caching', async () => {
@@ -105,7 +107,7 @@ it('returns the other source when one fails, and 502 without upstream text when 
   const body = await partial.json()
   expect(nearbyResultSchema.safeParse(body).success).toBe(true)
   expect(body.items.map((item: { sourceId: string }) => item.sourceId)).toEqual(['fayetteville-trc'])
-  expect(body.sources[1]).toMatchObject({ sourceId: 'cumberland-permits', error: 'Cumberland County permits could not be read (HTTP 503).', rights: 'unreviewed' })
+  expect(body.sources[1]).toMatchObject({ sourceId: 'cumberland-permits', error: 'Cumberland County permits could not be read (HTTP 503).', rights: 'public-record' })
   expect(body.sources[0]).not.toHaveProperty('error')
 
   const upstream = 'UPSTREAM-SECRET Invalid token at https://gis.example.invalid/arcgis?token=abc'
