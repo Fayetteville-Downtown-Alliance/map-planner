@@ -9,7 +9,7 @@ Events collide with construction: staging, dumpsters, crews, sign installs and n
 Ranked uses (decided with the owner on 2026-12-08):
 
 1. **Search against it (this build):** a private "Nearby" panel per event lists development reviews, commercial permits and event permits around the event's site.
-2. **Permit checklist template (next):** the site layout's tent-permit finding and an event's needs (special-event fire permit, tents, temporary power, street closure) checked against the County fire permits by address and date.
+2. **Permit checklist (built December 2026, see below):** the permits an event's plan calls for, with offices, stated lead times and sources, and the special-event fire permit looked up in County records near the site.
 3. **Venue templates:** addresses that recur in special-event fire permits are candidates for measured presets like the Arts Council lot. A one-off analysis, not a feature.
 4. **"Good to know" feed (later):** a weekly staff digest of new reviews and permits downtown. Deferred while the County layer is stale and the app sends no notifications.
 
@@ -91,3 +91,23 @@ Web (`apps/web/src/NearbyPanel.tsx`), a collapsible "Nearby development and perm
 ## Verification
 
 Unit tests for normalization, windows, staleness, allowlisted `outFields`, refusals (redirect, oversize, ArcGIS error), independent source failure and fixture coverage. API tests for bounds, the hosted preview, rate limit, cache and the both-failed 502. A web test for center choice and states. A browser test (desktop Chromium, phone Chromium, phone WebKit) using the fixture source, checking no horizontal overflow and that nothing reaches the public plan or closure feed.
+
+## Permit checklist
+
+A private "Permit checklist" section below the Nearby panel (`packages/domain/src/permits.ts`, `apps/web/src/PermitChecklist.tsx`). It lists what the plan calls for and states only what official pages say, read on 2026-12-09:
+
+| Item | When | What it says | Sources |
+|---|---|---|---|
+| City special event permit | Always | Core downtown and City venues through Parks, Recreation and Maintenance (priced by attendance); private property through Development Services (E-Development portal). Requests under 30 days pay an expedited fee, so "apply by" is 30 days before. | FY26 fee schedule; E-Development portal guide |
+| Street closures and parking restrictions | Any non-cancelled restriction | No public page describes event closure approval; include the mapped restrictions with the application and ask Development Services. | FY26 fee schedule |
+| Fire Marshal special event permit | Always | Outdoor assembly event and exhibits/trade shows permits ($75 each), event coverage at cost. Looked up in County records. | Fire Marshal's Office; fee schedule |
+| Tent permit | The site layout's `tent-permit` or `tent-group-area` finding | $50 per tent or structure. Looked up in County records. | Fee schedule |
+| Crowd managers | Always, "if more than 1,000 people attend" | One per 250 people. | Fire Marshal's Office |
+| Food vendors | Food trucks or cooking tents in the layout | Event organizer application 30 days before; temporary food establishment permits 15 days before ($75); mobile units need a County permit after plan review. | County Environmental Health |
+| Generators and temporary power | Generators in the layout | No public page says whether event generators need a permit; ask. | City temporary power request |
+
+Not stated anywhere we read, so not claimed: the City's special-event trigger and lead time, the event street-closure process, tent size thresholds beyond the rule set, LP gas, cooking and generator rules, ABC and noise permits.
+
+**Looking for permits on file.** "Look for permits on file" makes one Nearby lookup (150 m, the event date) and keeps County event permits of the item's class (`permitClass`: `special-event`, `tents`, `fireworks`, `temporary-power`), within 150 m and applied in the 180 days before the event. A match is shown as "possibly on file" to confirm, never as proof. When none matches and the County source is stale, the item says that a newer application would not show. On 2026-12-09 the County service held 66 Fayetteville special-event fire permits but only one Fayetteville tent permit (2023) and no Fayetteville temporary-power permits, so only the special-event lookup is useful inside the city.
+
+Nothing from the checklist is saved in the plan or published.

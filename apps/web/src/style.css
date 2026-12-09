@@ -278,3 +278,14 @@ body{overflow-wrap:anywhere}input,select,textarea,.form-grid>label{min-width:0}l
 .nearby-results .review-list li { margin: .5rem 0; overflow-wrap: anywhere; }
 .nearby-sources { padding-left: 1.2rem; font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
 @media print { .nearby { display: none; } }
+.permits { margin: 1.6rem 0; border-bottom: 1px solid var(--border); padding: 0 0 1rem; }
+.permits > summary { color: var(--brand); font-size: 1.15rem; display: flex; align-items: center; }
+.permits-content { min-width: 0; }
+.permits-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; }
+.permits-controls button { min-height: 48px; }
+.permit-list { padding-left: 1.4rem; }
+.permit-list > li { margin: 1rem 0; overflow-wrap: anywhere; }
+.permit-list h3 { font-size: 1rem; margin: 0 0 .2rem; }
+.permit-list p { margin: .3rem 0; }
+.permit-office, .permit-sources { font-size: .85rem; color: var(--muted); }
+.permit-matches ul { padding-left: 1.2rem; margin: .2rem 0; }
