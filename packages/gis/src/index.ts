@@ -1,4 +1,5 @@
 /** Read-only metadata inspection. This module never imports features or writes upstream. */
+import { readCappedJson } from './nearby'
 export const referenceSources = [
   { id: 'fayetteville-streets', name: 'City street centerlines', url: 'https://gismaps.fayettevillenc.gov/cofpublicgis/rest/services/Base/Streets/MapServer/0' },
   { id: 'fayetteville-addresses', name: 'City address points', url: 'https://gismaps.fayettevillenc.gov/cofpublicgis/rest/services/Base/AddressPoints/MapServer/0' },
@@ -16,23 +17,7 @@ export async function inspectLayer(sourceId: string, fetcher: typeof fetch = fet
   if (!source) throw new Error('Unknown approved reference source.')
   const response = await fetcher(`${source.url}?f=json`, { redirect: 'manual', signal: AbortSignal.timeout(10_000), headers: { Accept: 'application/json' } })
   if (!response.ok || response.status >= 300) throw new Error(`Source metadata is unavailable (HTTP ${response.status}).`)
-  const reader = response.body?.getReader()
-  if (!reader) throw new Error('Source returned no metadata.')
-  let bytes = 0
-  const chunks: Uint8Array[] = []
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      bytes += value.byteLength
-      if (bytes > 1_048_576) throw new Error('Source metadata exceeded the 1 MiB limit.')
-      chunks.push(value)
-    }
-  } finally { await reader.cancel().catch(() => {}) }
-  const joined = new Uint8Array(bytes)
-  let offset = 0
-  for (const chunk of chunks) { joined.set(chunk, offset); offset += chunk.length }
-  const raw: unknown = JSON.parse(new TextDecoder().decode(joined))
+  const raw = await readCappedJson(response, 'Source metadata')
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Source metadata is not a layer object.')
   const d = raw as Record<string, unknown>
   if (d.error) throw new Error('ArcGIS reported an error; the source has not been accepted.')
@@ -51,3 +36,4 @@ export async function inspectLayer(sourceId: string, fetcher: typeof fetch = fet
     formats: typeof d.supportedQueryFormats === 'string' ? d.supportedQueryFormats.split(',').map(x => x.trim()) : [],
     fields, retrievedAt: new Date().toISOString(), rights: 'unreviewed' }
 }
+export * from './nearby'
