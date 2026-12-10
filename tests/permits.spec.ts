@@ -37,6 +37,13 @@ test('lists the permits the plan calls for and finds a special-event fire permit
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   await panel.screenshot({ path: test.info().outputPath('permit-checklist.png') })
 
+  // Private planner context stays off paper: printing hides the checklist and the Nearby panel.
+  await page.emulateMedia({ media: 'print' })
+  await expect(panel).toBeHidden()
+  await expect(page.locator('details.nearby')).toBeHidden()
+  await page.emulateMedia({ media: 'screen' })
+  await expect(panel).toBeVisible()
+
   // The checklist and anything found on file are never saved in the plan or published.
   await page.getByRole('button', { name: 'Save draft', exact: true }).click()
   await expect(page.getByText('Draft saved. The published version has not changed.')).toBeVisible()
