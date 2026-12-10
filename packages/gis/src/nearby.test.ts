@@ -33,6 +33,8 @@ it('reads the synthetic fixture end to end with normalized, allowlisted items', 
     detail: 'Fire · Special Event/Exhibit/Trade Show' })
   expect(by['FIRE-SYN-0002'].kind).toBe('event-permit')
   expect(by['TMPOWER-SYN-0003'].kind).toBe('event-permit')
+  expect([by['FIRE-SYN-0001'], by['FIRE-SYN-0002'], by['TMPOWER-SYN-0003']].map(i => i.permitClass)).toEqual(['special-event', 'tents', 'temporary-power'])
+  expect(Object.values(by).filter(i => i.kind !== 'event-permit').every(i => i.permitClass === undefined)).toBe(true)
   expect(by['BDCOM-SYN-0004']).toMatchObject({ kind: 'building-permit', date: '2026-07-10' })
   expect(by['BDCOM-SYN-0005']).toMatchObject({ kind: 'building-permit', date: null })
   const [trc, permits] = result.sources

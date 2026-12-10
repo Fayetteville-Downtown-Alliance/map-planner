@@ -3,7 +3,7 @@
  * (docs/planning/13-nearby-context.md). Upstream strings are data: they are trimmed and capped, never treated as HTML.
  * Plain TypeScript types mirror `nearbyResultSchema` in @map-planner/domain; the API validates the result with it.
  */
-import { distanceMeters, isStale, nearbyBounds, nearbyMaxRadiusM } from '@map-planner/domain'
+import { distanceMeters, isStale, nearbyBounds, nearbyMaxRadiusM, type NearbyPermitClass } from '@map-planner/domain'
 import { syntheticNearbyFetcher } from './nearby-fixtures'
 
 export const nearbySources = [
@@ -19,6 +19,7 @@ export type NearbyLookup = { lon: number; lat: number; radiusM: number; today: s
 export type NearbyItemRecord = {
   id: string; kind: 'development-review' | 'building-permit' | 'event-permit'; sourceId: NearbySourceId
   reference: string; title: string; address: string; detail: string
+  permitClass?: NearbyPermitClass
   date: string | null; dateLabel: 'Review meeting' | 'Applied' | 'Issued'; status: string | null
   lon: number; lat: number; distanceM: number
 }
@@ -111,6 +112,12 @@ export function permitKind(type: string, workClass: string): NearbyItemRecord['k
   if (type === 'Fire') return (eventFireWorkClasses as readonly string[]).includes(workClass) ? 'event-permit' : null
   return /\(Commercial\)$/.test(type) ? 'building-permit' : null
 }
+const fireClasses: Record<typeof eventFireWorkClasses[number], NearbyPermitClass> = {
+  'Special Event/Exhibit/Trade Show': 'special-event', 'Temporary Membrane Structures/Tents': 'tents', 'Fireworks/Explosives': 'fireworks' }
+export function permitClass(type: string, workClass: string): NearbyPermitClass | undefined {
+  if (type === 'Temporary Power') return 'temporary-power'
+  return type === 'Fire' ? fireClasses[workClass as keyof typeof fireClasses] : undefined
+}
 
 type Feature = { attributes: Record<string, unknown>; lon: number; lat: number }
 function features(d: Record<string, unknown>): Feature[] {
@@ -137,9 +144,9 @@ function normalize(sourceId: NearbySourceId, a: Record<string, unknown>, today: 
       date: nearbyDate(a.USER_TRC_Date, today), dateLabel: 'Review meeting', status: status(a.USER_Status) }
   }
   const reference = nearbyText(a.PERMITNUMBER, 60), type = nearbyText(a.TYPE, 80), workClass = nearbyText(a.WORK_CLASS, 100)
-  const kind = permitKind(type, workClass)
+  const kind = permitKind(type, workClass), permit = kind === 'event-permit' ? permitClass(type, workClass) : undefined
   if (!reference || !kind) return null
-  return { key: reference, kind, reference, title: (workClass || type).slice(0, 160), address: nearbyText(a.FULLADD, 160),
+  return { key: reference, kind, ...(permit ? { permitClass: permit } : {}), reference, title: (workClass || type).slice(0, 160), address: nearbyText(a.FULLADD, 160),
     detail: join(type, workClass), date: nearbyDate(a.APPLYDATE, today), dateLabel: 'Applied', status: status(a.STATUS) }
 }
 
